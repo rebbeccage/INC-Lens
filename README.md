@@ -2,6 +2,19 @@
 
 塑料公约案文对照与修订工具。纯静态网页，无需后端、数据库或 API 密钥。
 
+## 打开或安装
+
+[打开 INC Lens](https://rebbeccage.github.io/INC-PactLens/)
+
+| 设备 | 安装方法 |
+| --- | --- |
+| Android 手机或平板 | 在 Chrome 中打开上方网址，点菜单 → 添加到主屏幕 → 安装。如果设备仅提供创建快捷方式，也可从该入口启动。 |
+| iPhone 或 iPad | 用 Safari 打开上方网址，点分享 → 添加到主屏幕 → 添加。如出现“作为网页 App 打开”，请启用。 |
+| Mac | macOS 14 或以上可在 Safari 中点“文件 → 添加到程序坞”。macOS 12 或以上也可[下载 Mac 应用](https://github.com/rebbeccage/INC-PactLens/raw/refs/heads/main/downloads/INC-Lens-macOS.zip)，解压后将 INC Lens 拖入“应用程序”。该包同时支持 Apple 芯片和 Intel，采用本地签名，未经 Apple 公证。如系统阻止打开，可使用上方网页安装方式。 |
+| Windows 或其他桌面设备 | 用 Chrome 打开网址，选择菜单 → 投放、保存和分享 → 将网页安装为应用，或使用地址栏的安装图标。 |
+
+首次打开需要联网。手机和桌面应用均使用同一线上案文库。研究稿和标黄保存在使用它们的浏览器或应用中；在不同设备或应用之间转移前请导出 Word。
+
 ## 功能
 
 - 按 INC 会议浏览 20 份案文，可按语言筛选，支持中英文检索、语言切换和条款定位。
@@ -12,9 +25,13 @@
 
 ## 上传到 GitHub
 
-建议先创建 **Private** 仓库，再把本文件夹内的全部内容上传到仓库根目录，包含隐藏的 `.github` 目录。上传后仅运行检查，不会通过本工作流自动发布网页。
+1. 解压更新包，打开 [INC-PactLens 仓库](https://github.com/rebbeccage/INC-PactLens)，确认当前分支为 `main`。
+2. 选择 **Add file → Upload files**。拖入解压目录里的文件和子目录，保留相对路径。Mac 可按 Command + Shift + . 显示隐藏文件。
+3. 填写提交标题 `Speed up mobile loading and add installable INC Lens apps`，点 **Commit changes**。
+4. 在 **Settings → Pages** 查看既有发布方式。若为 **Deploy from a branch**，确认分支为 `main`、目录为 `/ (root)`。在 **Actions** 中等待 **pages build and deployment** 显示绿色完成。
+5. 打开上方站点，刷新后从首页进入工作台。仓库 README 中的 Mac 下载入口应能直接取得 ZIP。
 
-逐步操作见 [上传与部署说明](DEPLOYMENT.md)。暂时只保存代码时，无需开启 GitHub Pages，也无需填写任何密钥。
+案文更新后，从仓库根目录运行 `node scripts/prepare-library.mjs` 刷新轻量目录和压缩正文，并同步新增封面的 WebP 预览。然后按 [维护流程](AGENTS.md) 检查。
 
 ## 本地预览
 

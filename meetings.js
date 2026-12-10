@@ -25,7 +25,7 @@ function publicationLabel(doc){
  if(publication.kind==='已公开')return '至迟于'+date+'公开';
  return date+'发布';
 }
-function ready(d){return !!d&&d.textReady!==false&&typeof d.text==='string';}
+function ready(d){return !!d&&d.textReady!==false&&(typeof d.text==='string'||d.catalogEntry===true);}
 function matches(d,id){return ready(d)&&(!id||d.meetingId===id||(d.relatedMeetingIds||[]).includes(id));}
 const validFilter=id=>id===null||!!get(id);
 function enrich(d){const meta=demoMetadata[d.id];return Object.freeze({shortTitle:d.name,meetingId:null,relatedMeetingIds:[],publishedDate:null,source:d.demo?{type:'demo',label:'虚构交互示例 / 无官方案文来源'}:{type:'local',label:d.name},textReady:typeof d.text==='string',...meta,...d,shortTitle:d.shortTitle||meta?.shortTitle||d.name});}

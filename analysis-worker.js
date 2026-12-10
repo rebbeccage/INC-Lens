@@ -1,2 +1,2 @@
-importScripts('model.js?v=inc54-1','clauses.js?v=zh-evidence-3','source-tables.js?v=qa-1','layout.js?v=qa-1','topics.js?v=qa-1','source-numbering.js?v=inc54-1','source-pages.js?v=contents-2','research.js?v=zh-evidence-3');
+importScripts('model.js?v=inc54-1','clauses.js?v=zh-evidence-3','source-tables.js?v=qa-1','layout.js?v=fast-1','topics.js?v=qa-1','source-numbering.js?v=inc54-1','source-pages.js?v=contents-2','research.js?v=zh-evidence-3');
 self.onmessage=({data})=>{try{const result=PactResearch.compareOriginals(data.left,data.right,data.options,data.english);self.postMessage({ticket:data.ticket,key:data.key,result});}catch(error){self.postMessage({ticket:data.ticket,key:data.key,error:String(error.message)});}};

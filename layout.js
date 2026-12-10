@@ -78,7 +78,10 @@ function readingAnnotations(raw,source){
  result.hidden.sort((a,b)=>a.start-b.start);
  annotationCache.set(source,result);return result;
 }
+const projectedOriginals=new WeakMap();
 function project(raw,source={}){
+ const cached=projectedOriginals.get(source);
+ if(cached&&cached.raw===raw)return cached;
  const catalog=typeof module!=='undefined'?require('./source-tables.js'):root.SourceTables;
  const record=catalog?.[source.id],tables=raw===source.text&&record?.textSha256===source.textSha256?record?.tables||[]:[];
  const cellEdges=new Set(tables.flatMap(t=>t.rows.flat().flatMap(c=>c.pieces.flat())));
@@ -132,7 +135,9 @@ function project(raw,source={}){
   block.displayStart=displayLength;
   for(const start of block.starts)boundaries.push(start);boundaries.push(block.end);text.push(block.text);displayLength+=block.text.length;block.displayEnd=displayLength;
  }
- return {raw,tables,annotations,text:text.join(''),boundaries:boundaries.length?boundaries:[0],blocks};
+ const result={raw,tables,annotations,text:text.join(''),boundaries:boundaries.length?boundaries:[0],blocks};
+ if(raw===source.text)projectedOriginals.set(source,result);
+ return result;
 }
 function displayOffset(projection,rawOffset){
  let a=0,b=projection.boundaries.length-1;
