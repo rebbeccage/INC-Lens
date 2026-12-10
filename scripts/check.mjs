@@ -6,7 +6,7 @@ import path from 'node:path';
 import { siteFiles } from './site-files.mjs';
 const root = fileURLToPath(new URL('../', import.meta.url));
 for (const file of siteFiles) await access(path.join(root, file));
-const scripts = ['home.js', 'app.js', 'docx-export.js', 'model.js', 'data.js', 'meetings.js', 'source-documents.js', 'clauses.js', 'layout.js', 'languages.js', 'ui.js', 'topics.js', 'research.js', 'analysis-worker.js', 'source-pages.js', 'source-numbering.js',
+const scripts = ['home.js', 'app.js', 'workspace-highlights.js', 'docx-export.js', 'model.js', 'data.js', 'meetings.js', 'source-documents.js', 'clauses.js', 'layout.js', 'languages.js', 'ui.js', 'topics.js', 'research.js', 'analysis-worker.js', 'source-pages.js', 'source-numbering.js', 'source-tables.js',
   ...(await readdir(path.join(root, 'scripts'))).filter(x => x.endsWith('.mjs')).map(x => 'scripts/' + x)];
 for (const file of scripts) {
   const result = spawnSync(process.execPath, ['--check', path.join(root, file)], { encoding: 'utf8' });

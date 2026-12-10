@@ -14,5 +14,35 @@ function open(panel,button){if(active===panel&&anchor===button){close();return;}
 document.addEventListener('click',e=>{const button=e.target.closest('[data-hint]');if(button){bubble.textContent=button.dataset.hint;open(bubble,button);return;}if(active&&!active.contains(e.target)&&!anchor?.contains(e.target))close();});
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&active){e.preventDefault();close(true);}});
 window.addEventListener('resize',()=>{if(active)position(active,anchor);});
+const helpButton=document.getElementById('homeHelp');
+if(helpButton){
+ const instructions=helpButton.dataset.help==='workspace'?`
+ <ol>
+  <li><strong>对照模式</strong><p>并排阅读两份原件，以参考案文为基准，查看主案文的删除、新增和表述替换。</p></li>
+  <li><strong>查看区别</strong><p>先在两栏顶部的文件名下拉框中选择主案文和参考案文，再在主案文标题下的条款目录中选定条款。参考栏会自动匹配，也可在其目录中改选。选好后，点“有什么区别”查看结果，点“定位原文”核对文字。</p></li>
+  <li><strong>修订模式</strong><p>对照参考原文，编辑主案文的研究稿。新增文字显示蓝色下划线，删除文字显示红色删除线。点“清理预览”查看接受全部修订后的正文，点“导出 Word”选择修订版或清理版。</p></li>
+  <li><strong>阅读排版</strong><p>拖动底部滑块，可同时调整两栏字号和行距。行距分为紧凑、普通、宽松三档。</p></li>
+  <li><strong>标黄</strong><p>在任一栏选中文字，点“标黄”。再次选中已标黄的文字可取消。也可按 Alt + Shift + H。</p></li>
+  <li><strong>右上角“…”</strong><p>修订时可切换“显示修订”。双栏阅读时可开启“同步滚动”或点“等分两栏”恢复等宽。也可在此切换深色或浅色外观。</p></li>
+ </ol>`:` <ol><li><strong>选择案文</strong><p>按会议筛选或滚动浏览文件，可点选，也可拖入“主”或“参”栏。</p></li>
+ <li><strong>查看区别</strong><p>选择“开始对照”，按条款定位，打开“有什么区别”查看从参考案文到主案文的变化。</p></li>
+ <li><strong>修订主案文</strong><p>进入“修订模式”编辑研究稿，可导出带修订痕迹的 Word 或清理版。稿件保存在当前浏览器。</p></li></ol>`;
+ const template=document.createElement('template');
+ template.innerHTML=`<dialog id="helpDialog" aria-labelledby="helpTitle">
+ <div class="dialog-head"><h2 id="helpTitle">使用帮助</h2><form method="dialog"><button aria-label="关闭使用帮助" autofocus>×</button></form></div>
+${instructions}
+</dialog>`;
+ const dialog=template.content.firstElementChild;
+ document.body.append(dialog);
+ helpButton.onclick=()=>{
+  close();
+  dialog.showModal();
+  helpButton.setAttribute('aria-expanded','true');
+ };
+ dialog.addEventListener('close',()=>{
+  helpButton.setAttribute('aria-expanded','false');
+  helpButton.focus({preventScroll:true});
+ });
+}
 root.QuietUI={open,close};
 })(window);

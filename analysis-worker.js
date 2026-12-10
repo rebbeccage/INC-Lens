@@ -1,2 +1,2 @@
-importScripts('model.js','clauses.js?v=alt-titles-1','layout.js','topics.js?v=three-kinds-1','source-numbering.js','source-pages.js','research.js?v=alt-titles-1');
-self.onmessage=({data})=>{try{const result=PactResearch.compare(data.left,data.right,data.options);self.postMessage({ticket:data.ticket,key:data.key,result});}catch(error){self.postMessage({ticket:data.ticket,key:data.key,error:String(error.message)});}};
+importScripts('model.js?v=inc54-1','clauses.js?v=zh-evidence-3','source-tables.js?v=qa-1','layout.js?v=qa-1','topics.js?v=qa-1','source-numbering.js?v=inc54-1','source-pages.js?v=contents-2','research.js?v=zh-evidence-3');
+self.onmessage=({data})=>{try{const result=PactResearch.compareOriginals(data.left,data.right,data.options,data.english);self.postMessage({ticket:data.ticket,key:data.key,result});}catch(error){self.postMessage({ticket:data.ticket,key:data.key,error:String(error.message)});}};

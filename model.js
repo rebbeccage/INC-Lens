@@ -16,7 +16,7 @@ function diff(oldText,newText,limit=1800000){
   return map;
  }
  function anchors(a0,a1,b0,b1){
-  for(const width of [16,8,4]){
+  for(const width of [16,8,4,2]){
    if(Math.min(a1-a0,b1-b0)<width)continue;
    const x=windows(ai,a0,a1,width),y=windows(bi,b0,b1,width),candidates=[];
    for(const [hash,i]of x){const j=y.get(hash);if(i<0||j===undefined||j<0)continue;let same=true,letters=false;for(let k=0;k<width;k++){if(a[i+k]!==b[j+k]){same=false;break;}letters||=/[\p{L}\p{N}]/u.test(a[i+k]);}if(same&&letters)candidates.push({a:i,b:j,length:width});}
@@ -49,8 +49,16 @@ function diff(oldText,newText,limit=1800000){
  walk(0,a.length,0,b.length);
  let group=-1,changed=false;for(const seg of out){if(seg.type==='equal')changed=false;else{if(!changed)group++;changed=true;seg.change=group;}}return {segments:out,count:group+1,degraded};
 }
-function uncorrected(source){let text=source.text;for(const patch of [...(source.editorialCorrections||[])].reverse())text=text.slice(0,patch.updatedStart)+patch.before+text.slice(patch.updatedStart+patch.after.length);return text;}
+function undoCorrections(text,patches=[]){for(const patch of [...patches].reverse())text=text.slice(0,patch.updatedStart)+patch.before+text.slice(patch.updatedStart+patch.after.length);return text;}
+function uncorrected(source){
+ return undoCorrections(undoCorrections(source.text,source.readingCleanup),source.editorialCorrections);
+}
 function migrateDraft(source,text){
+ if(source.readingCleanup){
+  const baseline={...source,text:undoCorrections(source.text,source.readingCleanup),readingCleanup:undefined};
+  const prior=migrateDraft(baseline,text);
+  return migrateDraft({text:source.text,editorialCorrections:source.readingCleanup},prior);
+ }
  const before=uncorrected(source);if(text===before)return source.text;if(!source.editorialCorrections?.length)return text;
  const result=diff(before,text),edits=[];let old=0,next=0;
  for(const segment of result.segments){if(segment.type==='equal'){for(const p of source.editorialCorrections)if(p.start>=old&&p.start+p.before.length<=old+segment.text.length)edits.push({start:next+p.start-old,before:p.before,after:p.after});old+=segment.text.length;next+=segment.text.length;}else if(segment.type==='delete')old+=segment.text.length;else next+=segment.text.length;}
@@ -68,5 +76,5 @@ class Store{
  snapshot(){return JSON.stringify({docs:this.docs,drafts:this.drafts,left:this.left,right:this.right,view:this.view,scope:this.scope,showEdits:this.showEdits});}
 }
 class CopyGuard{constructor(){this.sequence=0;this.timer=null;}invalidate(){this.sequence++;clearTimeout(this.timer);}async run(write,text,isCurrent,onSuccess,onReset,onFailure){const ticket=++this.sequence;clearTimeout(this.timer);onReset();try{await write(text);if(ticket!==this.sequence||!isCurrent())return;onSuccess();this.timer=setTimeout(()=>{if(ticket===this.sequence)onReset();},2500);}catch{if(ticket===this.sequence&&isCurrent())onFailure();}}}
-const api={diff,finalText,Store,CopyGuard,uncorrected,migrateDraft};if(typeof module!=='undefined')module.exports=api;root.Workbench=api;
+const api={diff,finalText,Store,CopyGuard,undoCorrections,uncorrected,migrateDraft};if(typeof module!=='undefined')module.exports=api;root.Workbench=api;
 })(typeof window==='undefined'?globalThis:window);

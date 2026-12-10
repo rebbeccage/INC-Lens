@@ -8,7 +8,7 @@ function syncReference(store,language=store.docs.find(d=>d.id===store.left)?.lan
 function select(store,side,language){if(!['left','right'].includes(side))return null;const next=counterpart(store.docs,store[side],language);if(!next)return null;store[side]=next.id;if(side==='left')syncReference(store,language);return next;}
 function versionOptions(docs,{side='left',leftId,meetings=[]}={}){
  const language=docs.find(d=>d.id===leftId)?.language,order=new Map(meetings.map((m,i)=>[m.id,i]));
- return docs.filter(d=>ready(d)&&(side!=='right'||!supported.has(language)||!supported.has(d.language)||d.language===language)).sort((a,b)=>(order.get(a.meetingId)??Infinity)-(order.get(b.meetingId)??Infinity)||String(a.meetingId||'').localeCompare(String(b.meetingId||''))||String(a.publishedDate||'9999').localeCompare(String(b.publishedDate||'9999'))||String(a.bilingualGroup||a.shortTitle||a.name||'').localeCompare(String(b.bilingualGroup||b.shortTitle||b.name||''))||String(a.language||'').localeCompare(String(b.language||'')));
+ return docs.filter(d=>ready(d)&&(side!=='right'||!supported.has(language)||!supported.has(d.language)||d.language===language)).sort((a,b)=>(order.get(a.meetingId)??Infinity)-(order.get(b.meetingId)??Infinity)||String(a.meetingId||'').localeCompare(String(b.meetingId||''))||(a.meetingOrder??Infinity)-(b.meetingOrder??Infinity)||String(a.publishedDate||'9999').localeCompare(String(b.publishedDate||'9999'))||String(a.bilingualGroup||a.shortTitle||a.name||'').localeCompare(String(b.bilingualGroup||b.shortTitle||b.name||''))||String(a.language||'').localeCompare(String(b.language||'')));
 }
 function versionLabel(d){return [(d.meetingId||'本地').replace(/^inc-/,'INC-').replace(/(INC-\d+)-(\d+)$/,'$1.$2'),d.shortTitle||d.name,d.language==='zh-CN'?'中文':''].filter(Boolean).join(' · ');}
 function numeral(value){
@@ -22,7 +22,7 @@ function sectionKey(item){
  let m=title.match(/^\[?ARTICLE\s+(\d+)\b/i);if(m)return 'article:'+Number(m[1]);
  m=title.match(/^\[?第\s*([一二三四五六七八九十百零〇\d]+)\s*条/);if(m)return 'article:'+numeral(m[1]);
  m=title.match(/^Part\s+(\d+|[IVX]+)\b/i);if(m)return 'part:'+(/^\d+$/.test(m[1])?Number(m[1]):({'I':1,'II':2,'III':3,'IV':4,'V':5,'VI':6}[m[1].toUpperCase()]||m[1]));
- m=title.match(/^第([一二三四五六七八九十\d]+)(?:编|部分|部)/);return m?'part:'+numeral(m[1]):null;
+ m=title.match(/^\[?第([一二三四五六七八九十\d]+)(?:编|部分|部)/);return m?'part:'+numeral(m[1]):null;
 }
 function equivalent(items,oldItem){const key=sectionKey(oldItem);return key?items.find(item=>sectionKey(item)===key)||null:null;}
 const label=language=>language==='zh-CN'?'中文':language==='en'?'English':'';

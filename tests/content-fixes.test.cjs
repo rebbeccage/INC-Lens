@@ -3,9 +3,9 @@ const W=require('../model.js'),L=require('../layout.js'),documents=require('../s
 const zh=documents.filter(d=>d.language==='zh-CN');
 function storage(value){let data=JSON.stringify(value);return {getItem:()=>data,setItem:(key,value)=>data=value};}
 function load(disk){const context={window:{SourceDocuments:documents},Workbench:W,localStorage:disk};vm.runInNewContext(fs.readFileSync(require.resolve('../data.js'),'utf8'),context);return context.window.DocumentData;}
-test('all four Chinese reading texts have no untranslated prose or English footnote labels',()=>{
- const identifiers=new Set(['UNEP','PP','INC','INF','XX','X39','K2412031','CMR1A','STOTRE','EDCHH','ENV','PBT','vPvB','OPOs','ii','iii','aa','bb','cc','dd','ee','xx']);
- for(const d of zh){const text=d.text.replace(/https?:\/\/[A-Za-z\d./_%#?=&:~+\-\n]+/g,'');for(const m of text.matchAll(/[A-Za-z][A-Za-z\d’'\-]*(?:[ \t]+[A-Za-z][A-Za-z\d’'\-]*)*/g)){assert.ok(/^[A-Za-z]$/.test(m[0])||identifiers.has(m[0]),d.originalUrl+': '+m[0]);}assert.ok(!/\[(?:Footnote|Endnote)\b|\b(?:FOOTNOTES|informal|cooperative|enterprises|pickers)\b|\dth\b/.test(d.text));}
+test('all Chinese reading texts have no untranslated prose or English footnote labels',()=>{
+ const identifiers=new Set(['UNEA','SIDS','EPR','FAO','IMO','NAPs','SAICM','vi','vii','viii','ix','II','UNEP','PP','INC','INF','XX','X39','K2412031','CMR1A','STOTRE','EDCHH','ENV','PBT','vPvB','OPOs','ii','iii','iv','aa','bb','cc','dd','ee','xx']);
+ for(const d of zh){let prose=d.text;for(const [a,b] of (d.footnotes||[]).flatMap(n=>n.refs).sort((x,y)=>y[0]-x[0]))prose=prose.slice(0,a)+' '+prose.slice(b);const text=prose.replace(/https?:\/\/[A-Za-z\d./_%#?=&:~+\-\n]+/g,'');for(const m of text.matchAll(/[A-Za-z][A-Za-z\d’'\-]*(?:[ \t]+[A-Za-z][A-Za-z\d’'\-]*)*/g)){assert.ok(/^[A-Za-z]$/.test(m[0])||identifiers.has(m[0]),d.originalUrl+': '+m[0]);}assert.ok(!/\[(?:Footnote|Endnote)\b|\b(?:FOOTNOTES|informal|cooperative|enterprises|pickers)\b|\dth\b/.test(d.text));}
  const chair=zh.find(d=>d.bilingualGroup==='inc52-chair');assert.ok(chair.text.includes('非正规 和 合作社 部门以及 中小企业'));assert.ok(chair.text.includes('拾荒者'));assert.ok(chair.text.includes('[90] [120]'));
 });
 test('approved reading corrections are reversible and source document identities remain stable',()=>{

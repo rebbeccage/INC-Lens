@@ -10,28 +10,82 @@ function hydrate(saved){
  const drafts={...saved.drafts};
  return {...saved,drafts,docs:saved.docs.map(d=>{
   const original=bySourceId.get(d.id);
-  if(original?.editorialRevision>(d.editorialRevision||0)&&drafts[d.id]){
-   const draft=drafts[d.id],text=typeof draft==='string'?draft:draft.text;
-   if(typeof text==='string')drafts[d.id]=typeof draft==='string'?Workbench.migrateDraft(original,text):{...draft,text:Workbench.migrateDraft(original,text)};
+  // Do not bind a draft to a different attachment that reused an identifier.
+  if(d.sourceSha256&&original&&d.sourceSha256!==original.sourceSha256){
+   if(typeof d.text==='string')return d;
+   throw Error('原件校验值已改变');
+  }
+  const olderEditorial=original?.editorialRevision>(d.editorialRevision||0);
+  const olderReading=original?.readingRevision>(d.readingRevision||0);
+  if((olderEditorial||olderReading)&&drafts[d.id]){
+   const draft=drafts[d.id];let text=typeof draft==='string'?draft:draft.text;
+   if(typeof text==='string'){
+    if(olderEditorial){
+     const corrections=d.editorialRevision===1&&original.editorialRevision===2
+      ?original.editorialCorrections.filter(p=>p.priorStart!==undefined).map(p=>({...p,start:p.priorStart}))
+      :original.editorialCorrections;
+     const previous=Workbench.undoCorrections(original.text,original.readingCleanup);
+     text=Workbench.migrateDraft({text:previous,editorialCorrections:corrections},text);
+    }
+    if(olderReading||olderEditorial&&original.readingCleanup){
+     // Map only the cleanup steps missing from this saved reading edition.
+     const revision=olderEditorial?0:(d.readingRevision||0);
+     let removed=0;
+     const patches=(original.readingCleanup||[]).filter(p=>(p.sinceReadingRevision||1)>revision).map(p=>{
+      const start=p.updatedStart+removed;removed+=p.before.length-p.after.length;
+      return {...p,start};
+     });
+     text=Workbench.migrateDraft({text:original.text,editorialCorrections:patches},text);
+    }
+    drafts[d.id]=typeof draft==='string'?text:{...draft,text};
+   }
   }
   return original?{...d,...original}:d;
  })};
 }
+const storageKey='plastic-workbench-v2';
+const draftText=value=>typeof value==='string'?value:value?.text;
+function compactDoc(doc){
+ const original=bySourceId.get(doc.id);
+ if(!original||original.sourceSha256!==doc.sourceSha256)return doc;
+ return {id:doc.id,name:doc.name,sourceSha256:doc.sourceSha256,editorialRevision:doc.editorialRevision,readingRevision:doc.readingRevision};
+}
 function load(){
- let saved,restoreNotice='';try{const raw=localStorage.getItem('plastic-workbench-v2')||localStorage.getItem('plastic-workbench-v1');if(raw)saved=hydrate(JSON.parse(raw));}catch{restoreNotice='存储读取失败，当前仅在会话内保存；可下载 TXT 备份。';}
+ let saved,originalRecord,restoreNotice='',readFailed=false;
+ try{
+  const raw=localStorage.getItem(storageKey)||localStorage.getItem('plastic-workbench-v1');
+  if(raw){const parsed=JSON.parse(raw);if(!Array.isArray(parsed?.docs)||!parsed.docs.length)throw Error();
+   originalRecord=parsed;saved=hydrate(parsed);if(saved.docs.some(d=>typeof d.id!=='string'||typeof d.text!=='string'||typeof d.name!=='string'))throw Error();}
+ }catch{saved=null;readFailed=true;restoreNotice='存储读取失败。已保留原记录，本次编辑请导出 Word 备份。';}
  if(saved?.docs)saved.docs=saved.docs.map(d=>['a','b'].includes(d.id)&&/（演示）$/.test(d.name)?{...d,demo:true,note:'早期演示 · 已保留原件及研究稿'}:d);
- const seeds=sources.length?sources:demos;
- const store=new Workbench.Store(seeds,saved);
+ const seeds=sources.length?sources:demos,store=new Workbench.Store(seeds,saved);
  for(const d of seeds)if(!store.doc(d.id))store.docs.push(Object.freeze({...d}));
+ store.storageBase={readFailed,docs:new Map((originalRecord?.docs||[]).map(d=>[d.id,JSON.stringify(d)])),drafts:Object.fromEntries(Object.entries(originalRecord?.drafts||{}).map(([id,w])=>[id,draftText(w)]))};
  return {store,restoreNotice};
 }
-function persist(store){try{
- const snapshot=JSON.parse(store.snapshot());
- // Bundled originals are immutable and versioned by content hash. Store only their
- // metadata locally; full text is restored from the matching offline catalog.
- snapshot.docs=snapshot.docs.map(d=>{const original=bySourceId.get(d.id);if(!original||original.sourceSha256!==d.sourceSha256)return d;const {text,...metadata}=d;return metadata;});
- localStorage.setItem('plastic-workbench-v2',JSON.stringify(snapshot));return true;
- }catch{return false;}}
+function persist(store){
+ try{
+  const base=store.storageBase;if(base?.readFailed)return false;
+  const raw=localStorage.getItem(storageKey),prior=raw?JSON.parse(raw):null;
+  const docs=new Map((prior?.docs||[]).map(d=>[d.id,d])),drafts={...prior?.drafts},updated=[];
+  for(const doc of store.docs){
+   const compact=compactDoc(doc),encoded=JSON.stringify(compact);
+   if(!docs.has(doc.id)||encoded!==base?.docs.get(doc.id))docs.set(doc.id,compact);
+   if(encoded!==base?.docs.get(doc.id))updated.push([doc.id,encoded]);
+  }
+  const changed=[];
+  for(const [id,w] of Object.entries(store.drafts)){
+   const old=base?.drafts[id]??store.doc(id)?.text;
+   if(w.text===old){if(!raw&&w.text!==store.doc(id)?.text)drafts[id]={text:w.text};continue;}
+   const other=draftText(prior?.drafts?.[id]);
+   if(other!==undefined&&other!==old&&other!==w.text){store.saveIssue='其他标签页已修改同一研究稿。请先导出本页 Word 备份。';return false;}
+   drafts[id]={text:w.text};changed.push([id,w.text]);
+  }
+  localStorage.setItem(storageKey,JSON.stringify({docs:[...docs.values()],drafts,left:store.left,right:store.right,view:store.view,scope:store.scope,showEdits:store.showEdits}));
+  if(base){for(const [id,text]of changed)base.drafts[id]=text;for(const [id,value]of updated)base.docs.set(id,value);}
+  store.saveIssue='';return true;
+ }catch{store.saveIssue='未能写入浏览器存储，请导出 Word 备份。';return false;}
+}
 function library(store){return store.docs.filter(d=>!d.demo&&!/^本地研究样例\.(txt|md)$/i.test(d.name)).sort((a,b)=>Number(!a.bundledSource)-Number(!b.bundledSource));}
 return {load,persist,demos,sources,library};
 })();

@@ -3,7 +3,7 @@
 // Search relationships expand recall; they do not assert legal equivalence.
 const rows=[
  ['products','塑料制品禁限','Plastic products',['塑料制品','塑料产品'],['plastic products'],['禁塑','禁限','限制','禁止','逐步淘汰','prohibit','ban','restrict','phase out','phase-out','phase-down']],
- ['epr','生产者责任延伸','Extended producer responsibility',['生产者责任延伸','生产者延伸责任','EPR'],['extended producer responsibility'],['生产者责任','producer responsibility']],
+ ['epr','生产者责任延伸','Extended producer responsibility',['生产者责任延伸','生产者延伸责任','生产者责任延伸制','EPR'],['extended producer responsibility'],['生产者责任','producer responsibility','product stewardship']],
  ['design','产品设计','Plastic product design',['产品设计','塑料产品设计','塑料制品设计'],['plastic product design'],['可维修','可重复使用','repairability','reusability']],
  ['chemicals','化学品及聚合物','Chemicals and polymers',['化学品','化学物质','聚合物'],['chemicals','polymers'],['受关注化学品','chemicals of concern','primary plastic polymers']],
  ['production','塑料生产','Plastic production',['塑料生产','初级塑料聚合物'],['plastic production','primary plastic polymers'],['生产限制','生产上限','production cap','supply']],
