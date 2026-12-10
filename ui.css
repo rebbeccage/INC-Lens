@@ -29,11 +29,11 @@ html[data-theme="dark"] .brand-logo {
 }
 
 .app-footer:has(#homeHelp) {height:44px}
-#homeHelp {position:relative;display:grid;place-items:center;width:44px;height:44px;padding:0;background:transparent;color:var(--ink);border:0;cursor:pointer}
-#homeHelp > span:first-child {display:grid;place-items:center;width:30px;height:30px;border:2px solid currentColor;border-radius:50%;font:700 22px/1 system-ui,sans-serif}
-#homeHelp:hover, #homeHelp:focus-visible {color:var(--accent,var(--ink))}
-#homeHelp .help-tip {position:absolute;right:0;bottom:100%;z-index:4;padding:4px 9px;border-radius:4px;background:var(--ink);color:var(--paper);font-size:12px;pointer-events:none;visibility:hidden}
-#homeHelp[aria-expanded=false]:is(:hover,:focus-visible) .help-tip {visibility:visible}
+:is(#homeHelp,#mobileScan) {position:relative;display:grid;place-items:center;width:44px;height:44px;padding:0;background:transparent;color:var(--ink);border:0;cursor:pointer}
+:is(#homeHelp,#mobileScan) .footer-icon {width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;transform:none}
+:is(#homeHelp,#mobileScan):is(:hover,:focus-visible) {color:var(--accent,var(--ink))}
+:is(#homeHelp,#mobileScan) .help-tip {position:absolute;right:0;bottom:100%;z-index:4;padding:4px 9px;border-radius:4px;background:var(--ink);color:var(--paper);font-size:12px;pointer-events:none;visibility:hidden}
+:is(#homeHelp,#mobileScan)[aria-expanded=false]:is(:hover,:focus-visible) .help-tip {visibility:visible}
 #helpDialog {width:min(400px,calc(100vw - 32px));max-height:85vh;overflow:auto}
 #helpDialog ol {padding-inline-start:1.4em;margin:1em 0 0}
 #helpDialog li {margin-top:12px;font-size:14px}
@@ -44,3 +44,9 @@ html[data-theme="dark"] .brand-logo {
 #helpDialog .dialog-head {display:flex;align-items:center;justify-content:space-between;gap:16px}
 #helpDialog h2 {font-size:18px;font-weight:600;margin:0}
 #helpDialog button {padding:3px 6px;border:0;background:transparent;color:inherit;font:400 23px/1.25 system-ui;cursor:pointer}
+
+#scanPanel{position:fixed;z-index:30;width:min(210px,calc(100vw - 28px));max-height:calc(100dvh - 70px);overflow:auto;padding:12px;background:var(--paper);color:var(--ink);border:1px solid var(--line);border-radius:8px;box-shadow:0 4px 20px #16364e24}
+#scanPanel[hidden]{display:none}
+#scanPanel header{display:flex;align-items:center;justify-content:space-between;font-size:15px}
+#scanPanel button{width:32px;height:32px;background:transparent;color:inherit;border:0;font-size:22px;cursor:pointer}
+#scanPanel img{display:block;width:100%;height:auto;margin-top:4px}

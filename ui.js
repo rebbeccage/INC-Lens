@@ -44,5 +44,20 @@ ${instructions}
   helpButton.focus({preventScroll:true});
  });
 }
+const scanButton=document.getElementById('mobileScan');
+if(scanButton){
+ const panel=document.createElement('section');
+ panel.id='scanPanel';panel.hidden=true;panel.setAttribute('role','dialog');panel.setAttribute('aria-labelledby','scanTitle');
+ panel.innerHTML='<header><strong id="scanTitle">手机端</strong><button type="button" aria-label="关闭二维码">×</button></header><img alt="INC Lens 手机端二维码" width="500" height="500">';
+ document.body.append(panel);
+ const dismiss=panel.querySelector('button');
+ scanButton.onclick=()=>{
+  const image=panel.querySelector('img');
+  if(!image.hasAttribute('src'))image.src='assets/mobile-qr.jpg';
+  panel.hidden=false;scanButton.setAttribute('aria-expanded','true');position(panel,scanButton);dismiss.focus({preventScroll:true});
+ };
+ dismiss.onclick=()=>{panel.hidden=true;scanButton.setAttribute('aria-expanded','false');scanButton.focus({preventScroll:true});};
+ window.addEventListener('resize',()=>{if(!panel.hidden)position(panel,scanButton);});
+}
 root.QuietUI={open,close};
 })(window);
