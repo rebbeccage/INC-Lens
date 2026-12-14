@@ -16,7 +16,7 @@ document.addEventListener('DOMContentLoaded',async()=>{
   if(Array.isArray(documents)&&documents.length)window.SourceDocuments=documents;
   else await workspaceScript('source-documents.js?v=contents-2');
   await workspaceScript('data.js?v=contents-2');
-  await workspaceScript('app.js?v=fast-1');
+  await workspaceScript('app.js?v=zh-marks-1');
  }catch{
   const retry=document.createElement('button');retry.textContent='重新载入';retry.onclick=()=>location.reload();status.replaceChildren('案文载入失败 ',retry);
  }

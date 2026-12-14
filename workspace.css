@@ -168,3 +168,10 @@ body{font-family:system-ui,'PingFang SC','Microsoft YaHei',sans-serif}.layout-bl
  .reading-controls{grid-column:1/-1;grid-row:1;justify-content:center;gap:20px}
  .app-footer .footer-note{justify-self:end}
 }
+
+/* This margin cue is intentionally distinct from confirmed insertions and deletions. */
+.prose .layout-block.needs-alignment {position:relative}
+.prose .layout-block.needs-alignment::after {
+ content:""; position:absolute; left:-10px; top:.32em; bottom:.32em;
+ width:2px; border-radius:1px; background:var(--muted); opacity:.5; pointer-events:none;
+}

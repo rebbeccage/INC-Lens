@@ -82,7 +82,7 @@ function build(text,source={}){
   const structural=/^\[?(?:Part\s+[IVX\d]+(?:\s|$)|Annex\s+(?:[A-Z]|\[[A-Z]+\])(?:\s|$)|Appendix\b)/i.test(s)&&s.length<180;
   const article=/^\[?article\s+\d+[a-z]?(?:\s|[.\]:—-]|$)/i.test(s);
   const chinese=new RegExp('^\\[?第\\s*'+ordinalNumber+'\\s*[条章节](?:\\s|[、.．：:]|[^\\x00-\\x7f]|$)').test(s);
-  const numbered=!source.outline?.length&&/^\[?\d+(?:\s*(?:bis|ter))?[.、．]\s*\[?[A-Z\u4e00-\u9fff]/.test(s)&&s.length<170&&!/[.;。；]$/.test(s)&&!/(?:\b(?:shall|should|must|may|Each|The|Parties|Party|For the|In the|At its|Where|When|This|It|A mechanism)\b)/.test(s);
+  const numbered=!source.outline?.length&&!/[，。；：]/.test(s)&&/^\[?\d+(?:\s*(?:bis|ter))?[.、．]\s*\[?[A-Z\u4e00-\u9fff]/.test(s)&&s.length<170&&!/[.;。；]$/.test(s)&&!/(?:\b(?:shall|should|must|may|Each|The|Parties|Party|For the|In the|At its|Where|When|This|It|A mechanism)\b)/.test(s);
   if(!source.outline?.length&&/^第\s*[零一二三四五六七八九十百\d]+\s*编(?:$|[\s·：:])/.test(s)){level=1;}
   else if(markdown){title=markdown[2];level=Math.min(3,markdown[1].length);}
   else if(structural){if(source.outline?.length)continue;level=1;}
@@ -126,6 +126,10 @@ function build(text,source={}){
  const provisionPrefix=/^\[?\s*(\d+|XX)(?:\s*(bis|ter))?(?:\s+(alt))?(?:\.\]?\s*|\s+)/i;
  function displayArticle(item){
   if(item.level===1){partIndex=0;return;}
+  // The English revised zero draft styles the lettered subdivisions of
+  // Part II at article level. Its Chinese edition keeps them inside the article.
+  if(source.bilingualGroup==='inc4-revised-zero'&&source.language==='en'&&part==='Part 2'&&
+     item.level===2&&/^[a-d]\.\s/.test(item.title)&&clause)item.level=3;
   if(source.language==='zh-CN'&&item.level===2&&/^第\d+编/.test(part)){
    const raw=text.slice(item.start,item.end);
    const prefix=raw.match(/^\[?\s*(\d+|XX)\s*(?:(之[二三四])\s*|[.．]\]?\s*)/);

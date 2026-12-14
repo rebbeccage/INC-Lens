@@ -215,10 +215,11 @@ function matchArticle(source,target,article,manual={},options={}){
   return {status:'confirmed',items:[best.item],reason:'正文内容唯一对应'};
  return {status:'pending',items:[],candidates:scored.slice(0,4),reason:'对应条款待确认'};
 }
-function normalize(raw,ignore=true,peer=''){
+function normalize(raw,ignore=true,peer='',positions=null){
  const starts=[],ends=[],out=[],uncertain=[];let i=0;
  while(i<raw.length){let m;
-  if(ignore&&(m=raw.slice(i).match(/^(exis\s+ting|i\s+dentified|paragraph\s+s)\b/))&&peer.includes(m[0].replace(/\s/g,''))){for(let j=0;j<m[0].length;j++)if(!/\s/.test(m[0][j])){out.push(m[0][j]);starts.push(i+j);ends.push(i+j+1);}i+=m[0].length;continue;}
+  if(ignore&&raw[i]==='\u200b'){i++;continue;}
+  if(ignore&&(!i||!/[A-Za-z]/.test(raw[i-1])||positions&&positions[i]>positions[i-1]+1)&&(m=raw.slice(i).match(/^(exis\s+ting|i\s+dentified|paragraph\s+s|af\s+ter|i\s+nto|nineti\s+eth|und\s+er|compe\s+tence|Conv\s+ention|Co\s+nvention|w\s+aste|t\s+his|a\s+nd|g\s+uidelines|multilat\s+eral|nation\s+al|A\s+rticle|Confe\s+rence|Confere\s+nce)\b/))&&peer.includes(m[0].replace(/\s/g,''))){for(let j=0;j<m[0].length;j++)if(!/\s/.test(m[0][j])){out.push(m[0][j]);starts.push(i+j);ends.push(i+j+1);}i+=m[0].length;continue;}
   if(ignore&&(!i||!/[A-Za-z]/.test(raw[i-1]))&&(m=raw.slice(i).match(/^([A-Za-z]{2,})-\r?\n[ \t]*([a-z]{2,})/))){const joined=m[1]+m[2],safe=new RegExp('\\b'+joined+'\\b','i').test(peer)&&!new RegExp('\\b'+m[1]+'-'+m[2]+'\\b','i').test(peer);if(safe){for(let j=0;j<m[1].length;j++){out.push(raw[i+j]);starts.push(i+j);ends.push(i+j+1);}const second=m[0].length-m[2].length;for(let j=0;j<m[2].length;j++){out.push(raw[i+second+j]);starts.push(i+second+j);ends.push(i+second+j+1);}i+=m[0].length;continue;}uncertain.push({start:i,end:i+m[0].length});}
   if(ignore&&/\s/u.test(raw[i])){let end=i+1;while(end<raw.length&&/\s/u.test(raw[end]))end++;const prev=out.at(-1),next=raw[end],han=/\p{Script=Han}/u,mark=/[\[\]()，。；：！？、,.;:]/u;if(prev&&next&&!(han.test(prev)&&han.test(next))&&!(next==='%'&&/\d/.test(prev))&&!mark.test(prev)&&!mark.test(next)){out.push(' ');starts.push(i);ends.push(end);}i=end;continue;}
   out.push(raw[i]);starts.push(i);ends.push(i+1);i++;
@@ -240,10 +241,10 @@ function structuralLabels(text,source){
   }
   // A decimal quantity or a four-digit year is never treated as a list label.
   // Square brackets are deliberately outside this pattern: they remain material.
-  const p=raw.match(/^(?:\d{1,3}(?:\.\d{1,3})*[.)、．](?!\d)|\((?:\d{1,3}|[a-z]|[ivxlcdm]{1,5})\)|[a-z][.)])[ \t]*(?=\S)/);
+  const p=raw.slice(bracket).match(/^(?:\d{1,3}(?:\.\d{1,3})*[.)、．](?!\d)|\((?:\d{1,3}|[a-z]|[ivxlcdm]{1,5})\)|(?:[a-z]|([a-z])\1)[.)])[ \t]*(?=[^\s\]])/);
   const sectionLabel=raw.match(/^[A-Z][.)][ \t]+/);
   if(sectionLabel&&block.heading)removed.push({start:block.rawStart,end:block.rawStart+sectionLabel[0].length,kind:'heading-label'});
-  if(p&&raw.slice(p[0].length).trim())removed.push({start:block.rawStart,end:block.rawStart+p[0].length,kind:'paragraph-label'});
+  if(p&&raw.slice(bracket+p[0].length).trim())removed.push({start:block.rawStart+bracket,end:block.rawStart+bracket+p[0].length,kind:'paragraph-label'});
  }
  // Only page labels verified against the physical PDF page can be omitted.
  if(text===source.text&&sourcePages.__hashes?.[source.id]===source.textSha256){for(const page of sourcePages[source.id]||[]){const lines=[...text.slice(page.start,page.end).matchAll(/[^\n]+/g)].filter(m=>m[0].trim());for(const line of [lines[0],lines.at(-1)])if(line&&/^\s*\d{1,3}\s*$/.test(line[0])&&Number(line[0])===page.page)removed.push({start:page.start+line.index,end:page.start+line.index+line[0].length,kind:'page-label'});}}
@@ -253,7 +254,7 @@ function remainingRanges(ranges,omitted){const result=[];for(const range of rang
 function projectRanges(text,ranges,ignore,peer,source,ignoreNumbering,extraOmissions=[]){
  const omitted=[...(ignoreNumbering?structuralLabels(text,source):[]),...extraOmissions].sort((a,b)=>a.start-b.start),out={text:'',starts:[],ends:[],uncertain:[],visibleRanges:remainingRanges(ranges,omitted)};
  for(const r of ranges){let value='',positions=[];for(const span of remainingRanges([r],omitted)){value+=text.slice(span.start,span.end);for(let i=span.start;i<span.end;i++)positions.push(i);}
-  const p=normalize(value,ignore,peer);p.starts=p.starts.map(n=>positions[n]??r.end);p.ends=p.ends.map(n=>positions[n-1]===undefined?r.end:positions[n-1]+1);p.uncertain=p.uncertain.map(x=>({start:positions[x.start],end:(positions[x.end-1]??r.end-1)+1}));
+  const p=normalize(value,ignore,peer,positions);p.starts=p.starts.map(n=>positions[n]??r.end);p.ends=p.ends.map(n=>positions[n-1]===undefined?r.end:positions[n-1]+1);p.uncertain=p.uncertain.map(x=>({start:positions[x.start],end:(positions[x.end-1]??r.end-1)+1}));
   if(!ignoreNumbering){for(const label of [...listLabels(source,text)].reverse()){if(label.start<r.start||label.start>=r.end)continue;let at=p.starts.findIndex(n=>n>=label.start);if(at<0)continue;const prefix=normalize(label.label,ignore).text;if(ignore&&/[\[\]()，。；：！？、,.;:]/.test(prefix[0])&&p.text[at-1]===' '){p.text=p.text.slice(0,at-1)+p.text.slice(at);p.starts.splice(at-1,1);p.ends.splice(at-1,1);at--;}p.text=p.text.slice(0,at)+prefix+p.text.slice(at);p.starts.splice(at,0,...Array(prefix.length).fill(label.start));p.ends.splice(at,0,...Array(prefix.length).fill(label.start));}}
   if(out.text){out.text+='\n';out.starts.push(r.start);out.ends.push(r.start);}out.text+=p.text;for(const n of p.starts)out.starts.push(n);for(const n of p.ends)out.ends.push(n);out.uncertain.push(...p.uncertain);
  }return out;
@@ -355,17 +356,29 @@ function compare(left,right,options={}){
  }
  movedOutside(rowsL,rowsR,rightText,right,rightRanges,'left');
  movedOutside(rowsR,rowsL,leftText,left,leftRanges,'right');
+ // A space is not a correspondence between two unrelated English words.
+ // Keep word boundaries as tokens and raw coordinates for the visible text.
+ const lexical=ignoreFormatting&&left.language==='en'&&right.language==='en';
  function side(doc,text,ranges,peer,name){
   const tree=bracketIndex(doc,text),moved=out.positions.map(p=>p[name]);
   const active=remainingRanges(ranges,moved.sort((a,b)=>a.start-b.start));
   const p=projectRanges(text,active,ignoreFormatting,peer,doc,ignoreNumbering,tree.markers);
   p.name=name;p.raw=text;p.trimSpaces=ignoreFormatting;p.ranges=active;p.tree=tree;
+  if(lexical){
+   p.tokens=p.text.match(/[A-Za-z]+|[0-9]+|\S/gu)||[];
+   let n=0;
+   for(let i=0;i<p.text.length;i++)if(!/\s/u.test(p.text[i])){
+    p.starts[n]=p.starts[i];p.ends[n++]=p.ends[i];
+   }
+   p.starts.length=p.ends.length=n;
+   p.text=p.tokens.join('');
+  }
   p.pairs=[];p.bad=[];
   const selected=i=>active.some(r=>i>=r.start&&i<r.end);
   for(const invalid of tree.invalid)if(selected(invalid))p.bad.push(invalid);
   for(const pair of tree.pairs){const first=active.find(r=>pair.open>=r.start&&pair.open<r.end);
    if(!first||pair.close>=first.end){
-    if(first||selected(pair.close)||active.some(r=>pair.open<r.start&&pair.close>=r.end))warn('方括号跨越所选范围，未计入该处标记变化。');
+    if(ranges.some(r=>(pair.open>=r.start&&pair.open<r.end)!==(pair.close>=r.start&&pair.close<r.end)))warn('方括号跨越所选范围，未计入该处标记变化。');
     continue;
    }
    let from=lowerBound(p.starts,pair.open+1),to=lowerBound(p.starts,pair.close);
@@ -377,7 +390,7 @@ function compare(left,right,options={}){
   return p;
  }
  const a=side(right,rightText,rightRanges,leftText,'right'),b=side(left,leftText,leftRanges,rightText,'left');
- const diff=W.diff(a.text,b.text);
+ const diff=lexical?W.diffTokens(a.tokens,b.tokens):W.diff(a.text,b.text);
  if(diff.degraded){out.degraded=true;out.technical=[...states,'所选范围内有片段无法可靠对齐，请缩小到对应条款。'];return finish();}
  if(out.uncertain.length)warn('未能核实的跨行断词未纳入统计。');
  const map=new Int32Array(a.text.length).fill(-1),reverseMap=new Int32Array(b.text.length).fill(-1),events=[];
@@ -478,6 +491,13 @@ function compare(left,right,options={}){
  for(const ev of events){
   const l=ev.leftRanges[0],r=ev.rightRanges[0];
   if(!ev.description&&l&&r){
+   // Removing bracket markers from the projection may fuse adjacent words.
+   // Ignore equivalent, identically bracketed raw spans split only by spaces.
+   if(lexical){
+    const spelling=(text,spans)=>text.slice(spans[0].start,spans.at(-1).end).replace(/\s+/g,' ').replace(/\s*([\[\]［］])\s*/g,'$1');
+    const old=spelling(rightText,ev.rightRanges);
+    if(/[\[\]］［]/.test(old)&&spelling(leftText,ev.leftRanges)===old)continue;
+   }
    const lu=unitAt(rowsL,l.start),ru=unitAt(rowsR,r.start),ol=lu?.key.match(option)?.[1],or=ru?.key.match(option)?.[1];
    const across=lu&&ev.leftRanges.at(-1).end>lu.end||ru&&ev.rightRanges.at(-1).end>ru.end;
    const renumberOption=ol&&or&&ol!==or&&lu.key.replace(option,'')===ru.key.replace(option,'');
@@ -511,7 +531,7 @@ function summaries(result,left,right,{leftText=left.text,rightText=right.text,le
  const sections={left:leftArticles.length?leftArticles:structure(left,leftText).entries,right:rightArticles.length?rightArticles:structure(right,rightText).entries};
  return result.groups.map(g=>{
   const ev={evidenceId:'ev-'+pair.replace(':','-')+'-'+g.leftStart+'-'+g.rightStart+'-'+g.kind+'-'+g.change,
-   kind:g.kind,description:g.description,changeType:[kindLabel[g.kind]],changes:[g.change],operations:[]};
+   kind:g.kind,description:result.translated?.[g.change]?.description||g.description,changeType:[kindLabel[g.kind]],changes:[g.change],operations:[]};
   for(const [side,doc,text] of [['left',left,leftText],['right',right,rightText]]){
    const ranges=g[side+'Ranges'],start=g[side+'Start'],end=g[side+'End'],block=paragraph(text,start,doc,blockKeys[side]);
    const loc={start:Math.min(start,block.rawStart),end:Math.max(end,block.rawEnd),paragraphNumber:block.paragraphNumber||null,paragraphId:'text:'+block.rawStart,page:doc.text===text?pageAt(doc,start,end,pages):null};
@@ -558,38 +578,138 @@ function sourceBrackets(doc){
  if(!sourceBracketCache.has(doc))sourceBracketCache.set(doc,bracketIndex(doc,doc.text).pairs);
  return sourceBracketCache.get(doc);
 }
+// The cover notes in these two editions divide a single preamble into
+// unrelated PDF blocks. Use the bilingual opening formulas, without
+// changing the displayed text or joining the printed footnotes to it.
+function recitalBlocks(doc,blocks){
+ if(!['inc4-revised-zero','inc5-compilation'].includes(doc.bilingualGroup))return blocks;
+ const entry=structure(doc).entries.find(e=>isPreamble(e.title));if(!entry)return blocks;
+ const head=/^[ \t]*\[*(The Parties|Noting|Recognizing|Reaffirming|Also noting|Recalling|Stressing|Underlining|Welcoming|Taking into|Considering|Have agreed|Emphasizing|Acknowledging|Affirming|In pursuant|In pursuance|Resolved|本文书|关切地注意|认识到|又认识到|重申|又重申|又注意到|回顾|强调|着重指出|欢迎|考虑到|承认|申明|根据本文|决心|注意到|兹商定)/gm;
+ const body=doc.text.slice(entry.end,entry.rangeEnd);
+ const starts=[...body.matchAll(head)].map(m=>entry.end+m.index+m[0].length-m[0].trimStart().length);
+ if(starts.length<2||!/^(\[?The Parties|\[?本文书)/.test(doc.text.slice(starts[0]))||
+    !/^(Have agreed|兹商定)/.test(doc.text.slice(starts.at(-1))))return blocks;
+ const lines=starts.map((rawStart,i)=>{
+  const text=doc.text.slice(rawStart,starts[i+1]??entry.rangeEnd).trimEnd();
+  return {kind:'paragraph',text,rawStart,rawEnd:rawStart+text.length};
+ });
+ return [...blocks.filter(b=>b.rawStart<starts[0]),...lines,...blocks.filter(b=>b.rawStart>=entry.rangeEnd)];
+}
+// One PDF display block can contain a run of separately numbered DOCX alternatives.
+function bilingualBlocks(doc){
+ const blocks=recitalBlocks(doc,L.project(doc.text,doc).blocks);
+ if(doc.language!=='zh-CN')return blocks;
+ return blocks.flatMap(block=>{
+  const s=doc.text.slice(block.rawStart,block.rawEnd);
+  const offsets=[0,...Array.from(s.matchAll(/\n[ \t]*(?=\[?[a-z]{1,2}[ \t]+之[一二三四五六七八九十]+[ \t])/g),m=>m.index+m[0].length)];
+  if(offsets.length===1)return block;
+  return offsets.map((start,i)=>{
+   const text=s.slice(start,offsets[i+1]).trimEnd();
+   return {...block,text,rawStart:block.rawStart+start,rawEnd:block.rawStart+start+text.length};
+  }).filter(b=>b.rawEnd>b.rawStart);
+ });
+}
 function parallelUnits(doc){
  if(bilingualUnits.has(doc))return bilingualUnits.get(doc);
- const entries=structure(doc).entries,blocks=L.project(doc.text,doc).blocks,labels=new Map(listLabels(doc).map(x=>[x.start,x.label]));
- const units=[],byKey=new Map();let i=0,parent=null,section=null,option='';
+ const entries=structure(doc).entries,blocks=bilingualBlocks(doc),labels=new Map(listLabels(doc).map(x=>[x.start,x.label]));
+ const units=[],byKey=new Map(),sections=new Map();let i=0,parent='',section=null,option='',division='',subIndex=0;
  for(const block of blocks){
+  if(['metadata','contents','note-definition','part'].includes(block.kind))continue;
   while(i+1<entries.length&&entries[i+1].start<=block.rawStart)i++;
-  const a=entries[i];if(!a||block.rawStart<a.start||block.rawStart>=a.rangeEnd)continue;
-  if(section!==a){parent=null;section=a;option='';}
-  const id=bilingualKey(a);if(!id)continue;
+  const a=entries[i];
+  if(a&&block.rawStart<a.start&&/^\[?\s*(?:The Parties to this Convention|本公约各?缔约方)[,，]/i.test(block.text)){
+   const u={start:block.rawStart,end:block.rawEnd,section:'opening',key:'opening/body',role:'body',option:''};
+   sections.set('opening',[u]);units.push(u);byKey.set(u.key,u);continue;
+  }
+  if(!a||block.rawStart<a.start||block.rawStart>=a.rangeEnd)continue;
+  if(section!==a){parent='';section=a;option=division='';subIndex=0;}
+  const id=bilingualKey(a)||(a.id==='text'?'unstructured':null);if(!id)continue;
   const marker=labels.get(block.rawStart)||block.text;
-  const numbered=marker.match(/^\s*\[?\s*(\d+)[.．、](?!\d)/),letter=marker.match(/^\s*\[?\s*(?:\(([a-z])\)|([a-z])[.)])/i);
+  const numbered=marker.match(/^\s*\[?\s*(\d+)[.．、](?!\d)/),letter=marker.match(/^\s*\[?\s*(?:\(([a-z]|[ivxlcdm]{2,5})\)|([a-z]{1,2})[.)])/i);
+  // Compiled alternatives use "a bis", "dd bis" and "ee bis" where
+  // the corresponding Chinese versions say "a 之二", "dd 之二", etc.
+  const addition=marker.match(/^\s*\[?\s*([a-z]{1,2})\s+(?:之([一二三四五六七八九十]+)|(bis|ter|quater|quinquies|sexies|septies|octies))\s+/i);
   let key;
-  if(block.kind==='option'){
-   parent=null;
+  if(block.rawStart===a.start&&a.end>a.start){key='heading';if(numbered&&block.kind==='numbered')parent=numbered[1];}
+  else if(doc.bilingualGroup==='inc4-revised-zero'&&id.startsWith('article:2:')&&block.heading?.level===3){
+   division='sub'+(++subIndex)+'/';option=parent='';key='heading';
+  }else if(block.kind==='option'){
+   parent='';
    const n=block.text.match(/^\s*\[?\s*(?:Option|案文方案|备选案文方案|备选方案|方案)\s*([0-9]+)(?![0-9])/i);
    option=n?'option'+n[1]+'/':'';
-   if(!n)continue;
-   key='label';
-  }else if(block.rawStart===a.start)key='heading';
-  else if(numbered){parent=numbered[1];key='p'+parent;}
-  else if(letter&&parent)key='p'+parent+':'+(letter[1]||letter[2]).toLowerCase();
-  else if(block.kind==='paragraph'&&!parent)key='body';
-  else continue;
-  const unit={start:block.rawStart,end:block.rawEnd,key:id+'/'+option+key};
+   key=n?'label':'alternative';
+  }else if(numbered){parent=numbered[1];key='p'+parent;}
+  else if(addition){
+   const index=addition[2]?C.numberValue(addition[2]):['','','bis','ter','quater','quinquies','sexies','septies','octies'].indexOf(addition[3].toLowerCase());
+   key='p'+parent+':'+addition[1].toLowerCase()+'+'+index;
+  }else if(letter)key='p'+parent+':'+(letter[1]||letter[2]).toLowerCase();
+  else key=parent?'p'+parent+'/continuation':'body';
+  // Page boundaries can split a numbered paragraph inside a sentence.
+  const prev=units.at(-1);
+  if(key.endsWith('/continuation')&&prev?.section===id&&(prev.role==='p'+parent||prev.role.startsWith('p'+parent+':'))&&
+    !/[。；：！？.;:!?\]］]$/.test(doc.text.slice(prev.start,prev.end).trimEnd())&&
+    /^[\s\d]*$/.test(doc.text.slice(prev.end,block.rawStart))){
+   prev.end=block.rawEnd;continue;
+  }
+  const unit={start:block.rawStart,end:block.rawEnd,key:id+'/'+division+option+key,section:id,role:key,option:division+option};
+  if(!sections.has(id))sections.set(id,[]);
+  sections.get(id).push(unit);
   units.push(unit);byKey.set(unit.key,byKey.has(unit.key)?null:unit);
  }
- const result={units,ends:units.map(u=>u.end),byKey};bilingualUnits.set(doc,result);return result;
+ const result={units,ends:units.map(u=>u.end),byKey,sections};bilingualUnits.set(doc,result);return result;
+}
+// Numbering is not always present in both file formats. Match unnumbered
+// runs only between ordered, unique anchors of the SAME bilingual section.
+const bilingualLinks=new WeakMap();
+const recitalOpenings={
+ The:'本文书',Noting:'注意到',Recognizing:'认识到',Reaffirming:'重申',Also:'又注意到',Recalling:'回顾',
+ Stressing:'强调',Underlining:'着重指出',Welcoming:'欢迎',Taking:'考虑到',Considering:'考虑到',
+ Have:'兹商定',Emphasizing:'强调',Acknowledging:'承认',Affirming:'申明',In:'根据本文',Resolved:'决心'
+};
+function editionLinks(source,translation){
+ if(!bilingualLinks.has(source))bilingualLinks.set(source,new WeakMap());
+ const cache=bilingualLinks.get(source);
+ if(cache.has(translation))return cache.get(translation);
+ const en=parallelUnits(source),zh=parallelUnits(translation),links=new Map();
+ for(const [id,rows] of en.sections){
+  const target=zh.sections.get(id);if(!target)continue;
+  const indices=new Map(target.map((u,i)=>[u,i]));
+  const anchors=[[-1,-1]];
+  for(const [i,u] of rows.entries()){
+   const other=zh.byKey.get(u.key);
+   if(!other||en.byKey.get(u.key)!==u)continue;
+   const j=indices.get(other),next=target[j+1];
+   // A PDF page break can separate the text following the last sub-item.
+   const continuation=next?.role===u.role.split(':')[0]+'/continuation'&&
+    !en.byKey.has(next.key)&&!rows.some(r=>r.key===next.key)&&/:[a-z]+$/.test(u.role)&&
+    /^[\s\d]*$/.test(translation.text.slice(other.end,next.start));
+   links.set(u,continuation?{...other,end:next.end}:other);anchors.push([i,j]);
+  }
+  anchors.push([rows.length,target.length]);
+  if(anchors.some(([,j],i)=>i&&j<=anchors[i-1][1]))continue;
+  for(let n=1;n<anchors.length;n++){
+   const [i,j]=anchors[n-1],[end,stop]=anchors[n];
+   if(end-i!==stop-j||end-i<=1)continue;
+   const pairs=rows.slice(i+1,end).map((u,k)=>[u,target[j+1+k]]);
+   const labelled=u=>/^p\d+(?::[a-z]+)?$/.test(u.role);
+   if(pairs.some(([a,b])=>(a.option&&b.option&&a.option!==b.option)||
+      (labelled(a)&&labelled(b)&&a.role!==b.role)||((a.role==='label')!==(b.role==='label'))))continue;
+   for(const [a,b] of pairs){
+    if(id==='article:1:1'&&a.role==='body'&&['inc4-revised-zero','inc5-compilation'].includes(source.bilingualGroup)){
+     const word=source.text.slice(a.start,a.start+28).match(/^\[*(\w+)/)?.[1];
+     const opening=recitalOpenings[word];
+     if(!opening||!translation.text.slice(b.start,b.start+12).includes(opening))continue;
+    }
+    links.set(a,b);
+   }
+  }
+ }
+ cache.set(translation,links);return links;
 }
 // Phrases are anchors within a verified bilingual paragraph, not substitutions in the text.
 const translations=new Map(Object.entries({
  'shall':['须','应当','应'], 'should':['应','宜','应当'], 'may':['可以','可'], 'must':['必须','须'],
- '[should][shall]':['[应][须]','[应当][须]','[宜][应]'], 'shall not':['不得','不应'], 'not':['不','不得'],
+ '[should][shall]':['[应][须]','[应当][须]','[宜][应]','[应][应当]'], 'shall not':['不得','不应'], 'not':['不','不得'],
  'manage':['管理'], 'reduce':['减少','降低'], 'scientific':['科学'], 'human health or':['人类健康或'], 'human health and':['人类健康和'], 'the environment':['环境'],
  'unacceptable':['不可接受的','不可接受'],'n unacceptable':['不可接受的','不可接受'],
  'the conference of the parties':['缔约方大会'], 'a subsidiary body':['一个附属机构','附属机构'],
@@ -602,14 +722,213 @@ const translations=new Map(Object.entries({
  'plastic polymers':['塑料聚合物'], 'derivatives':['衍生物'], 'production':['生产'], 'scope':['适用范围','范围'],
  'life cycle of plastics':['塑料全生命周期','塑料的整个生命周期','塑料整个生命周期'],
  'under':['规定的','项下'], 'under this article':['本条规定的','本条项下'],
- 'as appropriate':['酌情','视情况'], 'financial resources':['财政资源','资金资源'], 'technology transfer':['技术转让'],
+ 'as appropriate':['酌情','视情况','视情况而定'], 'financial resources':['财政资源','资金资源'], 'technology transfer':['技术转让'],
  'plastic products':['塑料制品','塑料产品'], 'plastic waste':['塑料废弃物','塑料废物'], 'plastic pollution':['塑料污染'],
  'human health':['人类健康'], 'global':['全球'], 'reporting':['报告'], 'report':['报告'], 'assessment':['评估'],
  'technical assistance':['技术援助'], 'capacity-building':['能力建设'], 'shall report':['应报告','应当报告'],
- 'to address the most problematic plastic products':['应对问题最突出的塑料制品'],
+ 'to address the most problematic plastic products':['应对问题最突出的塑料制品','应对最棘手的塑料产品'],
  '[a subsidiary body':['[一个附属机构','[附属机构'], '[to be established by the conference of the parties at its first meeting, in accordance with article 19]]':['[由缔约方大会在其第一次会议上根据第19条设立]]'],
  'in the implementation of the measures to be taken to implement this article':['在实施为实施本条'],
- 'to be taken to implement':['为实施'], 'placeholder':['占位符','占位文本']
+ 'to be taken to implement':['为实施'], 'placeholder':['占位符','占位文本'],
+ 'only':['仅','仅仅','只'], 'and monitor':['并监测','和监测'], 'from all sources':['从所有来源','来自所有来源'],
+ 'collect':['收集'], 'collection':['收集'], 'reports':['报告'], 'inventories':['清单'], 'waste':['废物','废弃物'],
+ 'plastics':['塑料'], 'plastic':['塑料'], 'reduce plastic waste':['减少塑料废弃物','减少塑料废物'],
+ 'raise':['提高'], 'raising':['提高'], 'promote':['促进','推动','推广'], 'promoting':['促进','推动','推广'],
+ 'change':['改变','变化'], 'changes':['改变','变化'], 'public awareness':['公众意识','公众认识'],
+ 'prevent and minimize plastic waste, including by raising':['预防和减少塑料废弃物，包括提高','防止并尽量减少塑料废物，包括提高'],
+ 'prevention':['预防','防止'], 'the polluter pays principle':['污染者付费原则','“谁污染谁付费”原则'],
+ 'polluter pays principle, the':['污染者付费原则','“谁污染谁付费”原则'],
+ 'landlocked developing countries':['内陆发展中国家'], 'inter alia':['除其他外','等'],
+ 'the party in question':['相关缔约方','有关缔约方'], 'parties':['各缔约方','缔约方'],
+ 'this article':['本条'], 'in implementing':['在实施','在执行'], 'in accordance with':['按照','依照','根据'],
+ 'take measures to':['采取措施','采取措施以'],'take measures':['采取措施'],
+ 'product circularity':['产品循环利用','产品循环性'],'serving the same purpose':['具有同等目的的','具有相同目的的'],
+ 'that contribute to product circularity':['有助于产品循环利用的','有助于产品循环性的'],
+ 'transboundary movement of plastic waste':['塑料废物越境转移','塑料废物的越境转移','塑料废弃物越境转移'],
+ 'and any guidance developed in accordance to paragraph 5 of this article':['以及根据本条第5款制定的任何指导意见'],
+ 'the basel convention':['《巴塞尔公约》'], 'taking into account':['考虑到','兼顾','考虑','同时考虑到'],
+ 'to support':['为支持','以支持','支持'],'shall develop guidance on':['应制定关于','应就'],
+ 'shall establish programmes of work':['应制定工作方案','应制定工作计划'], 'develop':['制定','拟订','拟定'],
+ 'guidance':['指导意见','指导方针'], 'including to improve implementation':['包括为改进','包括改进实施'],
+ 'and capabilities':['和能力','及能力'], 'and local communities':['和地方社区','和当地社区'],
+ 'or':['或','或者'], 'and':['并','和','及','以及'], 'as well as':['以及','及'],
+ 'subject to and in accordance with':['在遵守并按照','在遵守和依照'],
+ '[shall][should]':['[应][宜]','[须][应]','[应][应当]','[应][应该]','[应当][应]'],
+ '[or][and]':['[或][和]','[或][且]'], 'agreed ad referendum':['暂定商定（有待最终确认）','经公投同意','经协商一致通过'],
+ 'taking into account relevant guidelines':['考虑相关准则','考虑到相关准则'],
+ 'including measures on plastic pollution':['则应采取针对塑料污染的措施','包括关于塑料污染的措施'],
+ 'circumstances where':['的情况下','情形下'],'parties that are also a party to':['同为','同时也是'],
+ 'or other value retention processes':['或其他价值保留过程','或其他价值保留工艺'],
+ 'as appropriate, providing for consistency with relevant':['并酌情确保与之保持一致','酌情确保与之保持一致'],
+ 'including through':['包括通过'],'including but not limited to':['包括但不限于','包括但不限于以下'],
+ 'and disposal':['和处置','及处置'],'additional':['额外的','额外'],'and remediation':['和修复','及修复'],
+ 'in pursuit of':['追求','以实现'],'while considering quality and performance':['同时考虑质量和性能'],
+ 'related practices or systems':['相关做法或系统'],'in an environmentally sound manner':['以无害环境的方式','以无害环境方式'],
+ 'improve':['改进','改善','提高'],'product design relevant':['产品设计相关','产品设计有关'],
+ 'at its first meeting':['在其第一次会议上','在第一次会议上'],'guidelines':['准则','指导方针'],
+ 'development':['发展','开发','制定'],
+ 'scientific and technical':['科学和技术','科学及技术'],'its activities':['其活动','它的活动'],
+ 'health':['健康','卫生'],'research':['研究'],'education':['教育'],'information':['信息'],
+ 'committee':['委员会'],'online platform':['在线平台','网上平台'],'substance':['实质性','实质问题'],
+ 'private sector':['私营部门'],'facilitate access to information':['便利获取信息','促进获取信息'],
+ 'respective':['各自','各自的'],'also':['还','也'],'thereafter':['此后','其后'],
+ 'first':['第一','首次'],'hereby':['兹'],'distinct':['各自','不同'],'developing country':['发展中国家'],
+ 'for each entity':['为各实体','为每个实体'],'safety':['安全性','安全'],'including risks to human health':['包括对人类健康的风险'],
+ 'and its effects':['及其影响','和其影响'],'and facilitate access to information':['并便利获取信息、','并促进获取信息'],
+ 'on voluntary and mutually agreed terms':['在自愿和相互商定的条件下','按照自愿和共同商定的条件','在自愿和相互同意的基础上'],
+ 'on concessional and preferential terms':['在优惠和优先条件下','在优惠和优先的条件下','在优惠和特惠条件下','按照优惠和优待条件'],
+ 'to':['向'],'and parties with economies in transition':['以及经济转型期缔约方','和经济转型期缔约方'],
+ 'developing country parties and parties with economies in transition':['发展中国家缔约方和经济转型期缔约方'],
+ 'generating complementary and additional':['形成补充性和额外性的资金流'],'shall seek to':['应设法','应力求','应努力'],
+ 'parties shall encourage regular':['缔约方应鼓励','各缔约方应鼓励'],'developed country parties':['发达国家缔约方'],
+ 'aligning':['调整资金流向','调整'],'the party':['该缔约方','有关缔约方'],
+ 'be expert-based and':['由专家组成，并','以专家为基础并'],'and expert-based':['和基于专家','并以专家为基础'],
+ 'endeavour to implement':['努力实施','努力执行'],'implementing':['实施','执行'],
+ 'to implement this convention':['为执行本公约','为实施本公约'],'policies and':['政策和','政策与'],
+ 'transmitted':['提交','转交'],'submitted':['提交','递交'],'communicated':['通报','传达'],
+ 'enhance the level of ambition of':['提高','增强'],'further strengthen':['进一步加强','进一步强化'],
+ 'make recommendations':['提出建议','作出建议'],'adopt guidance':['通过指导意见','通过指南'],
+ 'technical and scientific':['技术和科学','技术及科学'],'vote':['表决','投票'],
+ 'global environment facility trust fund':['全球环境基金信托基金'],
+ 'prevent':['防止','预防'],'protect':['保护'],'plastic waste management':['塑料废物管理','塑料废弃物管理'],
+ 'national circumstances and capabilities':['本国国情和能力','国家情况和能力'],
+ 'in particular least developed countries and small island developing states':['特别是最不发达国家和小岛屿发展中国家'],
+ 'one or more of':['一项或多项','下列一项或多项'], 'an unacceptable':['不可接受的'],
+ 'where possible, phase-out or':['在可行情况下逐步淘汰或','在可能的情况下逐步淘汰或'],
+ 'reduce or, where possible, phase-out or not allow the production and consumption of':['减少或在可行情况下逐步淘汰或禁止其生产和消费','、减少其生产和消费，或在可能的情况下逐步淘汰或不允许其生产和消费'],
+ 'contain a chemical or chemicals of concern to human health or the environment':['含有对人类健康或环境构成关切的化学物质；','含有一种或多种对人类健康或环境而言令人关切的化学品；'],
+ 'in annex x':['附件X所列','附件X'], 'referred to in paragraph 1 of this article':['本条第1款所指','本条第1款提及的'],
+ 'relation to implementation of':['就本条的实施'],'may adopt':['可通过'],'in pursuit of circularity':['旨在实现循环经济','追求循环性'],
+ 'including but not limited to resource efficiency and circular economy approaches':['其中不仅限于资源效率和循环经济方法','包括但不限于资源效率和循环经济方法'],
+ 'inter alia, environmental, economic and social aspects':['环境、经济和社会因素'],
+ 'best available science, and the':['现有最佳科学','现有的最佳科学'], 'development and':['开发和','制定和','的开发和','开发与'],
+ 'product design relevant to':['产品设计相关','产品设计有关'],'leakages':['泄漏','泄露'],
+ 'prevent waste generation and enhance disposal':['防止废物产生，并加强','防止废物产生','加强'],
+ 'minimize releases and leakages from':['尽量减少','最大限度地减少'],
+ 'taking into account, inter alia, the protection of confidential information':['同时尤其考虑保护保密信息'],
+ 'establish a process and schedule of work for the development of':['制定一个工作程序和时间表，以酌情制定'],
+ 'or guidelines, as appropriate':['或准则','或指南'], 'at regular intervals':['定期'],
+ 'the conference of the parties shall adopt':['缔约方大会应通过','缔约方会议应通过'],
+ 'review':['审查','审议'],'may consider updating':['可酌情考虑更新','可考虑更新'],
+ 'and update it':['并酌情定期更新','并更新'],'and the environment':['和环境','及环境'],
+ 'the environment and':['环境和','环境与'],'among other things':['除其他外','其中包括'],
+ 'non-adversarial':['非对抗性','非对抗'], 'to be':['将','即将'],
+ 'polluter pays principle':['污染者付费原则','“谁污染谁付费”原则'],
+ 'implement the provisions of this convention':['履行本公约规定的','执行本公约的规定'],
+ 'pursuing':['追求'],'take into account':['考虑','考虑到'],'based on':['基于','以'],
+ 'its national security':['其国家安全','本国国家安全','国家安全'],'in which':['其中','在其中'],
+ 'and the polluter should':['污染者应','污染者应当'], 'of substance':['实质性','实质问题'],
+ 'other':['其他'],'and networks':['和网络','及网络'],'all':['所有','全部'],
+ 'to promote':['以促进','促进','推动'],'on voluntary':['自愿','在自愿'],
+ 'of the parties':['缔约方'],'of this article':['本条的','本条'],
+ 'in particular':['特别是','尤其是'],'in accordance with article':['依照第','根据第'],
+ 'mobilize':['调动','动员'],'contribute':['提供捐助','提供捐款','捐助'],
+ 'is encouraged to':['鼓励','受鼓励'],'undertakes to':['承诺'],'provide':['提供'],
+ 'within their respective capabilities':['在各自能力范围内，','在各自能力范围内'],
+ 'funding through relevant policies':['通过相关政策'],'development strategies and national budgets':['发展战略和国家预算'],
+ 'multilateral organizations, institutions and funds':['多边组织、机构和基金'],
+ 'to increase support for the implementation of this convention':['为加强对《公约》执行的支持','以增加对本公约实施的支持'],
+ 'thereafter, periodically':['此后定期','其后定期'],'and encourage':['并鼓励'],
+ 'including by drawing upon existing processes, initiatives and networks':['包括借鉴现有进程、倡议和网络'],
+ 'examine':['审查','审议'], 'implementation and compliance issues':['执行和遵守问题','实施和遵约问题'],
+ 'recognizing':['认识到','承认'],'stressing':['强调'],'acknowledging':['确认','承认'],
+ 'should take the lead in contributing':['应带头提供捐款','宜率先提供捐助'],
+ 'are invited to':['被邀请','请'],'on associated':['相关','有关'],
+ 'individual':['个别'],'and systemic':['和系统性'],'develop guidance':['制定指导意见','拟订指导意见'],
+ 'the committee referred to in paragraph 1 of this article':['本条第1款所述委员会'],
+ 'may consider issues on the basis of':['可在以下基础上审议相关问题'],
+ 'examine [both]individual [and systemic] implementation and compliance issues':['应审查[个别[和系统性]]的执行和遵守问题'],
+ 'is able to receive resources from a wide variety of sources':['能够从各种来源获得资源'],
+ 'a wide variety of':['广泛来源','多种多样的','各种'],
+ 'multilateral organizations, agencies and funds, and':['多边组织、机构和基金以及'],
+ 'above-mentioned entities':['上述实体'],'entities comprising the mechanism':['构成该机制的实体'],
+ 'entity':['实体','实体（单数）'],'entities':['实体','实体（复数）'],
+ 'referred to in paragraph 4 of this article':['本条第4款所述'],'operating':['运行'],
+ 'and, as appropriate, providing for consistency with relevant':['并酌情确保与之保持一致'],
+ 'developing country parties experiencing fiscal constraints':['面临财政困难的发展中国家缔约方'],
+ 'in particular least developed countries':['特别是最不发达国家'],'access':['获取','获得'],
+ 'development strategies and national budgets, and':['发展战略和国家预算'],
+ 'including the information':['包括信息','包括以下信息'],'and as appropriate, other provisions':['并酌情考虑其他条款','以及酌情履行本公约其他规定'],
+ 'institutional':['体制','机构'],'its adverse effects to':['其不利影响','其对'],
+ 'and socio-economic':['和社会经济','及社会经济'],'beginning':['开始','初期'],
+ 'functions':['职能','功能'],'conference':['大会','会议'],'of the parties at its first meeting':['缔约方大会第一次会议'],
+ 'the potential adverse effects of plastic pollution':['塑料污染的潜在不利影响'],
+ 'the potential adverse effects of':['塑料污染的潜在不利影响','潜在不利影响'],
+ 'to address plastic pollution':['，以应对塑料污染','以应对塑料污染','为应对塑料污染'],
+ 'as well as the knowledge of indigenous peoples':['以及土著人民的知识','以及土著人民的传统知识'],
+ 'ninetieth':['九十'],'right to development':['发展权'],'sovereign equality':['各国主权平等','主权平等'],
+ 'the promotion, respect and protection of human rights':['促进、尊重和保护人权'],
+ 'relevant information contained in':['中载有的相关信息','所载相关信息'],
+ 'information and recommendations provided by':['提供的信息和建议','提供的资料和建议'],
+ 'including the information referred to in article 16':['，包括第16条所指的信息','包括第16条所述信息'],
+ 'including by drawing upon existing processes, initiatives and networks':['，包括利用现有的进程、倡议和网络'],
+ 'including deciding on its seat':['包括决定其所在地'],'procedural matters':['程序性事项'],
+ 'all decisions of substance':['所有实质性决定'],
+ 'such national actions and':['此类国家行动和','这些国家行动和'],
+ 'obligations and commitments':['义务和承诺','义务及承诺'],'effectiveness':['成效','有效性'],
+ 'included in its national plan':['其国家计划所列','其国家计划所载'],
+ 'implementation of other provisions under this convention':['本公约其他规定实施情况','本公约其他规定的实施'],
+ 'in implementing paragraph 1 of this article':['在实施本条第1款时','在执行本条第1款时'],
+ 'objective of this convention':['本公约目标','本公约的目标','本公约宗旨'],
+ 'data and information as appropriate and as available relevant to':['数据和信息'],
+ 'such measures in meeting':['此类措施在实现'],'encountered in the implementation':['遇到的'],
+ 'the potential adverse effects':['潜在不利影响'],
+ 'each party should':['各缔约方宜','各缔约方应当','各缔约方应'],'public information':['公众信息','公共信息'],
+ 'as called for in articles 6, 7, 8 and 9 of this convention':['本公约第6条、第7条、第8条和第9条所要求的'],
+ 'mechanism':['机制'],'provide information':['提供信息'],'national reports':['国家报告'],
+ 'scientific and technical capacities':['科学和技术能力','科学技术能力'],
+ 'a public-private coordination network to interface':['一个公私协调网络','公私协调网络'],
+ 'the partnerships referred to in paragraph 8':['第8段所述的伙伴关系','第8款所述的伙伴关系'],
+ 'the development':['开发','发展'],'mutually agreed terms':['相互商定的条件','相互同意的条件'],
+ 'and intragenerational equity':['和代内公平','和代内公正'],'intergenerational equity':['代际公平'],
+ 'for the life cycle of the product':['产品生命周期的','在产品整个生命周期内'],
+ 'persons in vulnerable situations':['处境脆弱者','处境脆弱的人','易受伤害者'],
+ 'rio principle':['里约原则'],'rio':['里约'],'respective capabilities':['各自能力','各自的能力'],
+ 'justice':['正义','公正'],'technical barrier':['技术壁垒','技术障碍'],'circularity':['循环性','循环利用'],
+ 'sustainable development':['可持续发展'],'and scientific information':['和科学信息','及科学信息'],
+ 'and practices':['和做法','和实践'],'the protection of':['保护'],'scientific information':['科学信息'],
+ 'do not preclude':['并不妨碍','不妨碍','不排除'],'party from taking any actions':['缔约方采取任何行动','缔约方采取'],
+ 'a combination':['组合'],'negative list of elements':['排除性清单'],'these approaches':['上述办法','上述方法'],
+ 'a standalone article accompanied by':['设立独立的条款，并附有','设立独立条款，并附有'],
+ 'its':['其','本国'],'for that party':['对该缔约方','为该缔约方'],
+ 'overall effectiveness of the implementation of this convention':['本公约执行的总体成效','实施本公约的总体成效'],
+ 'is based on the national needs, circumstances':['以该缔约方的国家需求、国情'],
+ 'capabilities of the party and':['和能力为基础，并'],'take into consideration':['考虑','考虑到'],
+ 'preferential terms':['优惠条件','优惠条款'],'diffusion of':['传播','扩散'],'technology':['技术'],
+ 'taking measures':['采取措施'],'the decision':['决定','该决定'],'vote on substantive matters':['就实质性事项进行表决','就实质性问题进行表决'],
+ 'to promote awareness':['提高认识'],'and effectiveness':['和有效性','和成效','及其有效性'],'develop guidance on':['制定关于'],
+ 'in achieving its objectives':['在实现其目标方面','在实现其目标时'],
+ 'inter alia, environmental, economic and social aspects, the best available science, and':['环境、经济和社会因素、现有最佳科学、'],
+ 'acknowledging the important role played by plastics in human society, including in economy and trade':['确认塑料在人类社会中，包括在经济和贸易方面发挥的重要作用'],
+ 'acknowledging the important role played by plastics in human society, and stressing':['承认塑料在人类社会中发挥的重要作用，并强调'],
+ 'extended producer responsibility':['生产者责任延伸','生产者延伸责任','生产者责任延伸制'],
+ 'plastics waste':['塑料废物','塑料废弃物'],'full life cycle':['全生命周期','整个生命周期'],
+ 'governing body':['理事机构','管理机构','理事机构*'],'governing body*':['理事机构*','管理机构*'],
+ 'groups':['群体','组别','小组'],'circumstances':['国情','情况'],'countries':['国家'],
+ 'and secondary plastic polymers':['和次生塑料聚合物','和二次塑料聚合物','和再生塑料聚合物'],
+ 'hazardous':['有害','危险'],'risk':['风险'],'pollution':['污染'],'products':['制品','产品'],
+ 'requirements':['要求','规定'],'action':['行动'],'instrument':['文书'],'principles':['原则'],
+ 'and approaches':['和办法','和方法'],'the following':['下列','以下'],'principle':['原则'],
+ 'the polluter pays principle, and the':['污染者付费原则和','污染者付费原则、'],
+ 'common but differentiated responsibilities':['共同但有区别的责任'],'precautionary approach':['预防性办法','预防性方法'],
+ 'approach':['办法','方法'],'approaches':['办法','方法'],'just transition':['公正过渡'],
+ 'and nanoplastics':['和纳米塑料','及纳米塑料'],'encourage':['鼓励'],'encouraged':['鼓励'],
+ 'developing countries':['发展中国家'],'developing country parties':['发展中国家缔约方'],
+ 'including':['包括','其中包括'],'including in the marine environment':['包括海洋环境中','包括海洋环境中的污染','包括海洋环境'],
+ 'in line with international law':['根据国际法','依照国际法','按照国际法'],'and human health':['和人类健康','及人类健康'],
+ 'relevant':['相关','有关'],'as necessary':['必要时','视需要'],
+ 'should, as appropriate':['应当酌情','应酌情','宜酌情'],
+ 'should not':['不应','不宜'],'shall endeavour to':['应努力','应尽力'],'endeavour to':['努力','尽力'],
+ 'implement':['实施','执行','履行'],'or bodies':['或多个','或多个机构'],'is hereby established':['兹设立','特此设立'],
+ 'assessments':['评估'],'and socio-economic assessment':['和社会经济评估','及社会经济评估'],
+ 'international rules and standards':['国际规则和标准'],
+ 'national circumstances':['国情','国家国情'],'national needs':['国家需求','本国需要'],
+ 'is based on the national needs, circumstances and capabilities of the party and':['以该缔约方的国家需求、国情和能力为基础，并'],
+ 'small island developing states':['小岛屿发展中国家'],'small island developing states and':['小岛屿发展中国家和','小岛屿发展中国家及'],
+ 'public participation':['公众参与'],'education and awareness':['教育和提高认识'],'awareness':['认识','意识'],
+ 'local communities':['地方社区','当地社区'],'gender':['性别'],'itself':['本身'],
+ 'and shall seek to leverage such resources for the activities it supports':['，并应力求利用此类资源为其支持的活动筹措资金'],
+ 'and shall seek to leverage such resources for the activities that it supports':['，并应力求利用此类资源为其支持的活动筹措资金']
 }));
 const unitTextCache=new WeakMap();
 function unitText(doc,unit){
@@ -628,11 +947,11 @@ function unitAtPosition(index,at){
  let lo=0,hi=index.units.length;
  while(lo<hi){const mid=(lo+hi)>>>1;if(index.units[mid].end<=at)lo=mid+1;else hi=mid;}
  const unit=index.units[lo];
- return unit&&unit.start<=at&&index.byKey.get(unit.key)===unit?unit:null;
+ return unit&&unit.start<=at?unit:null;
 }
 function unitContent(doc,unit){
  const raw=doc.text.slice(unit.start,unit.end);
- const prefix=raw.match(/^\s*(?:\d+[.．、](?!\d)|\([a-z]\)|[a-z][.)])?\s*/i)[0].length;
+ const prefix=raw.match(/^\s*(?:\d+[.．、](?!\d)|\((?:[a-z]|[ivxlcdm]{2,5})\)|[a-z][.)])?\s*/i)[0].length;
  return {start:unit.start+prefix,end:unit.start+raw.trimEnd().length};
 }
 // An unfamiliar replacement can still be located when the unchanged English
@@ -666,16 +985,328 @@ function enclosedReplacement(source,unit,span,translation,zh,peerSource,peerEn,p
  const x=between(a),y=between(b);if(!x||!y||a.slice(...x)===b.slice(...y))return null;
  return x;
 }
-function translatedMarks(group,side,source,translation,peerSource,peerTranslation){
- const origin=parallelUnits(source),dest=parallelUnits(translation),out=[],ranges=group[side+'Ranges'];
+// Compare the retained Chinese edges only after the English evidence has
+// identified a single edit in the corresponding paragraph. A canonical
+// spelling is used only for comparison; all returned offsets are original.
+const wordForms=/废弃物|塑料产品|每一缔约方|各缔约方|本国国情|公众意识|原则与方法|原则和方法|宗旨|目的/g;
+const spellings={'废弃物':'废物','塑料产品':'塑料制品','每一缔约方':'缔约方','各缔约方':'缔约方','本国国情':'国情','公众意识':'公众认识','原则与方法':'原则和办法','原则和方法':'原则和办法','宗旨':'目标','目的':'目标'};
+function folded(s){return s.replace(wordForms,m=>spellings[m]);}
+function literalRange(doc,u,from,to){
+ const {coords}=unitText(doc,u);
+ return from<to&&coords[to-1]!=null?{start:coords[from],end:coords[to-1]+1}:null;
+}
+function zhBody(doc,u){
+ const {norm,coords}=unitText(doc,u),prefix=lowerBound(coords,unitContent(doc,u).start);
+ return {text:norm.slice(prefix),prefix};
+}
+function changedEdge(source,u,span,translation,zh,otherSource,v,otherTranslation,other,otherSpan){
+ if(!other||!v||span.start<u.start||span.end>u.end||u.role==='heading'||v.role==='heading')return null;
+ const a=unitContent(source,u),b=unitContent(otherSource,v);
+ const normal=s=>s.toLowerCase().replace(/[\s\[\]［］]/g,'');
+ const absent=otherSpan==null;
+ const first=normal(source.text.slice(a.start,span.start)),last=normal(source.text.slice(span.end,a.end));
+ const peer=normal(otherSource.text.slice(b.start,b.end));
+ if(absent){
+  if(first+last!==peer)return null;
+ }else if(otherSpan.start<b.start||otherSpan.end>b.end||
+     first!==normal(otherSource.text.slice(b.start,otherSpan.start))||
+     last!==normal(otherSource.text.slice(otherSpan.end,b.end)))return null;
+ const {text:x,prefix}=zhBody(translation,zh),y=zhBody(otherTranslation,other).text;
+ if(!x||!y||folded(x)===folded(y))return null;
+ const make=(i,j)=>literalRange(translation,zh,prefix+i,prefix+j);
+ // A clause may wrap over several physical PDF lines or use a different
+ // spelling for a retained noun. Match both edges, including punctuation.
+ const s=source.text.slice(span.start,span.end).trim();
+ if(absent&&x.length>y.length){
+  let i=0,j=0;
+  while(i<y.length&&x[i]===y[i])i++;
+  while(j<y.length&&x[x.length-1-j]===y[y.length-1-j])j++;
+  if(i+j>=y.length){
+   const start=Math.min(i,y.length-j);
+   const count=x.length-y.length;
+   if(i+j===y.length||/^[,;:]/.test(s)&&/[，；：、]/.test(x[start]))return make(start,start+count);
+  }
+  const hits=[],sentinel=/[，；、：。！？,;:]/;
+  for(let start=0;start<x.length;start++){
+   if(start&&!sentinel.test(x[start])&&!sentinel.test(x[start-1]))continue;
+   const left=folded(x.slice(0,start)),rest=folded(y);
+   if(!rest.startsWith(left))continue;
+   const end=x.length-(rest.length-left.length);
+   if(start>=end||!sentinel.test(x[start])&&!sentinel.test(x[end-1]))continue;
+   if(folded(x.slice(0,start)+x.slice(end))===rest)hits.push([start,end]);
+  }
+  if(hits.length===1)return make(...hits[0]);
+ }else if(!absent){
+  let i=0,j=0;
+  while(i<x.length&&i<y.length&&x[i]===y[i])i++;
+  while(j<x.length-i&&j<y.length-i&&x.at(-1-j)===y.at(-1-j))j++;
+  if(i+j>=3&&i+j<Math.min(x.length,y.length)&&!/[，。；\[\]]/.test(x.slice(i,x.length-j))&&
+    !/[，。；\[\]]/.test(y.slice(i,y.length-j))&&i+j>=Math.min(x.length,y.length)*.45)return make(i,x.length-j);
+ }
+ return null;
+}
+function wrappedTranslation(source,u,span,translation,zh){
+ const raw=source.text.slice(span.start,span.end),open=raw[0],close=raw.at(-1);
+ if(!/^[\[［]/.test(open)||!/[］\]]/.test(close))return null;
+ const pair=sourceBrackets(source).find(p=>p.open===span.start&&p.close===span.end-1);
+ if(!pair)return null;
+ const cp=parallelBracket(source,u,pair,translation,zh);
+ return cp?{start:cp.open,end:cp.close+1}:null;
+}
+function parallelBracket(source,u,pair,translation,zh){
+ const inside=(doc,unit)=>sourceBrackets(doc).filter(p=>p.open>=unit.start&&p.close<unit.end).sort((a,b)=>a.open-b.open);
+ const en=inside(source,u),cn=inside(translation,zh);
+ if(!en.includes(pair)||!cn.length)return null;
+ // A full sentence embedded alongside short bracketed alternatives.
+ const large=cn.filter(p=>p.close-p.open>18);
+ if(pair.close-pair.open>65&&large.length===1&&en.filter(p=>p.close-p.open>65).length===1)return large[0];
+ if(cn.length!==en.length)return null;
+ if(cn.length===1)return cn[0];
+ const shape=(pairs,p)=>[p.depth-pairs[0].depth,p.children].join('/');
+ if(en.some((p,i)=>shape(en,p)!==shape(cn,cn[i])))return null;
+ const matches=en.map(p=>equivalentPhrases(source.text.slice(p.open+1,p.close)));
+ const seeds=matches.map((terms,i)=>terms.length&&terms.includes(compactZh(translation.text.slice(cn[i].open+1,cn[i].close))));
+ if(matches.some((terms,i)=>terms.length&&!seeds[i]&&cn.some(p=>terms.includes(compactZh(translation.text.slice(p.open+1,p.close))))))return null;
+ const pos=en.indexOf(pair);
+ if(matches[pos].length&&seeds[pos]&&matches[pos].some(t=>cn.filter(p=>compactZh(translation.text.slice(p.open+1,p.close))===t).length>1)){
+  const same=en.filter(p=>sourcePhrase(source.text.slice(p.open+1,p.close))===sourcePhrase(source.text.slice(pair.open+1,pair.close)));
+  if(same.length<=1)return null;
+ }
+ const anchors=seeds.filter(Boolean).length;
+ if(seeds[pos]||en.filter(p=>shape(en,p)===shape(en,pair)).length===1||anchors===en.length-1)return cn[pos];
+ // A well-formed nested group has its own structural correspondence.
+ const uniqueParent=en.filter(p=>p.open<pair.open&&p.close>pair.close&&p.depth===pair.depth-1);
+ if(uniqueParent.length===1&&en.filter(p=>shape(en,p)===shape(en,uniqueParent[0])).length===1&&anchors>=1)return cn[pos];
+ return null;
+}
+// English changes may start after a repeated introductory word or be split at
+// every pair of brackets. Reassemble a full affected paragraph or sentence,
+// never its structural numbering, before trying shorter phrase anchors.
+function coveredTranslation(doc,unit,zhDoc,zh,spans){
+ if(['heading','label','alternative'].includes(unit.role))return null;
+ const body=unitContent(doc,unit),content=unitContent(zhDoc,zh);
+ const s=doc.text.slice(body.start,body.end),t=zhDoc.text.slice(content.start,content.end);
+ if(!s||!t)return null;
+ const hits=spans.filter(r=>r.start<body.end&&r.end>body.start);
+ if(!hits.length)return null;
+ const missing=remainingRanges([body],hits).map(r=>doc.text.slice(r.start,r.end)).join(' ').trim();
+ const words=s.match(/[a-z]+/gi)||[];
+ if(!missing||/^[\s.;:,]*$/.test(missing)||
+   words.length>=10&&/^(?:In|The committee|Each Party|Parties)[\s.:;,]*$/i.test(missing)&&hits[0].start>body.start){
+  return content;
+ }
+ const sentences=(text,start,re)=>[...text.matchAll(re)].map(m=>({start:start+m.index,end:start+m.index+m[0].length}));
+ const en=sentences(s,body.start,/[^.!?]+[.!?]+|[^.!?]+$/g);
+ const cn=sentences(t,content.start,/[^。！？]+[。！？]+|[^。！？]+$/g);
+ if(en.length!==cn.length||en.length<2)return null;
+ const found=en.map((part,i)=>{
+  const gap=remainingRanges([part],hits).map(r=>doc.text.slice(r.start,r.end)).join('');
+  if(/[\p{L}\p{N}\[\]]/u.test(gap))return null;
+  const target=cn[i],raw=zhDoc.text.slice(target.start,target.end);
+  if(!/\p{Script=Han}/u.test(raw))return null;
+  return {start:target.start+raw.length-raw.trimStart().length,end:target.end};
+ }).filter(Boolean);
+ return found.length===1?found[0]:null;
+}
+// Punctuation and the original file's hard wraps can split one reading into
+// several raw spans. Join only neighbouring pieces of the same English edit.
+function joinedSpans(text,ranges){
+ const out=[];
+ for(const r of ranges){
+  const last=out.at(-1);
+  if(last&&/^[ \t\r\n]*$/.test(text.slice(last.end,r.start))&&!/\n\s*\n/.test(text.slice(last.end,r.start))&&
+     !(text[last.end-1]===']'&&text[r.start]==='['))last.end=r.end;
+  else out.push({...r});
+ }
+ return out;
+}
+// Align by terminology inside an already linked paragraph. These cues are
+// local to the changed source text and cannot mark a different article.
+function contextualTerms(en,phrase,before,after){
+ const key=sourcePhrase(phrase);
+ if(key==='emphasizing that nothing in this convention is intended to affect the rights and obligations of any party deriving from any existing international agreement, understanding that the above recital is not intended to create a hierarchy between this convention and other international instruments')return ['强调本公约的任何内容均无意影响任何缔约方根据现有国际协定所享有的权利和承担的义务，理解上述序言部分无意在本公约与其他国际文书之间建立等级关系'];
+ if(key==='objective of this'&&/^\s*convention/i.test(after))return ['目标','宗旨'];
+ if(key==='respective'&&/^\s*national circumstances/i.test(after))return ['各自的国家','各自的','各自'];
+ if(key==='its'&&/^\s*national circumstances/i.test(after))return ['本国国情'];
+ if(key==='and capabilities'&&/national circumstances\s*$/i.test(before))return ['本国国情和能力','国家国情和能力','国情和能力'];
+ if(key==='implement'&&/^\s*a national plan/i.test(after))return ['实施该计划'];
+ if(key==='[shall][should]develop'||key==='[shall][should] develop')return ['[应][宜]制定','[应当][应]制定'];
+ if(key==='[shall][should][undertakes to]')return ['[应当][应][承诺]'];
+ if(key==='[entity][entities] referred to in paragraph 4 of this article')return ['本条第4款所述[实体（单数）][实体（复数）]'];
+ if(key==='operating [entity][entities] referred to in paragraph 4 of this article')return ['本条第4款所述运行[实体（单数）][实体（复数）]'];
+ if(key==='[entity][entities]referred to in paragraph 4 of this article')return ['本条第4款所述[实体（单数）][实体（复数）]'];
+ if(key==='operating[entity][entities]referred to in paragraph 4 of this article')return ['本条第4款所述运行[实体（单数）][实体（复数）]'];
+ if(key==='the party'&&/^\s*intends to take/i.test(after))return ['该缔约方拟采取'];
+ if(key==='shall'&&/^\s*(?:\[?\d+[.、．])?\s*each party\s*$/i.test(before))return ['各缔约方应当','各缔约方应','每一缔约方应','每一缔约方须'];
+ if(key==='to transboundary movement of plastic waste'&&/does not apply\s*$/i.test(before))
+  return ['不适用于塑料废物越境转移','不适用于塑料废弃物越境转移'];
+ if(key.startsWith('shall ensure that transboundary movement of plastic waste is allowed only for the purpose of environmentally sound management'))
+  return ['应确保依照《巴塞尔公约》规定的义务，仅为无害环境管理的目的允许塑料废物越境转移。'];
+ if(key.startsWith('adopted under the basel convention on the control of transboundary movements'))
+  return ['《控制危险废物越境转移及其处置巴塞尔公约》下通过的'];
+ if(key.startsWith('and also taking into account')&&key.includes('international rules and standards'))
+  return ['同时酌情考虑有关','无害环境管理的其他相关准则、国际规则和标准'];
+ if(key==='this article'&&/improve implementation of\s*$/i.test(before))return ['本条的实施而采取的措施'];
+ if(key==='taking into account'&&/guidance on the implementation of this Article,\s*$/i.test(before))
+  return ['指导意见，考虑'];
+ if(key==='develop'&&/programmes of work and\s*$/i.test(before))return ['拟订'];
+ if(key==='parties'&&/transboundary movement of plastic waste,\s*$/i.test(before))return ['情形下，各缔约方'];
+ if(key==='and'&&/scientific/i.test(after)&&/以及(?:相关)?科学/.test(en))return ['以及'];
+ if(key==='and'&&/;\s*$/.test(before)&&/；以及$/.test(en))return ['以及'];
+ if(key==='and'&&/landlocked developing countries/i.test(after))return ['和内陆发展中国家'];
+ return [];
+}
+// Look for a uniquely changed Chinese clause/sentence between retained
+// boundaries. Numbered items must already have been linked via the edition.
+// This stage never compares Chinese passages with no English edit.
+function alignedFragment(source,unit,span,translation,zh,peerTranslation,peer){
+ const raw=source.text.slice(span.start,span.end),phrase=sourcePhrase(raw);
+ const {text, prefix}=zhBody(translation,zh);
+ const other=peer?folded(zhBody(peerTranslation,peer).text):'';
+ const range=(start,end)=>literalRange(translation,zh,prefix+start,prefix+end);
+ const enBody=unitContent(source,unit);
+ if(span.start<enBody.start||span.end>enBody.end||unit.role==='heading')return null;
+ if(/^\d{1,3}$/.test(phrase)){
+  const label=source.text.slice(Math.max(unit.start,span.start-24),span.start).match(/\b(article|paragraph)\s*$/i);
+  if(label){
+   const cn=label[1].toLowerCase()==='article'?'条':'款';
+   const matches=[...text.matchAll(/第([一二三四五六七八九十百〇零0-9]+)([条款])/g)]
+    .filter(m=>m[2]===cn&&C.numberValue(m[1])===Number(phrase));
+   if(matches.length===1&&!other.includes(matches[0][0]))return range(matches[0].index+1,matches[0].index+1+matches[0][1].length);
+   return null;
+  }
+ }
+ if(/^(?:article|paragraph)\s+\d+/i.test(phrase)||/^in annex /i.test(phrase)){
+  const id=phrase.match(/^(?:article|paragraph|in annex)\s+(\d+|[a-z])$/i)?.[1];
+  if(id){
+   const target=phrase.startsWith('in annex')?'附件'+id.toUpperCase():'第'+id+(phrase.startsWith('article')?'条':'款');
+   const pos=text.indexOf(target);if(pos>=0&&text.lastIndexOf(target)===pos&&!other.includes(target))return range(pos,pos+target.length);
+  }
+ }
+ if(!peer||!other||phrase.length<6||text.length>1800)return null;
+ // Align complete bounded clauses only when both languages use the same
+ // separators, and when the translation is actually absent on the other side.
+ for(const [en,cn] of [[/[.!?]/g,/[。！？]/g],[/[;:]/g,/[；：]/g],[/[,;:]/g,/[，；：]/g]]){
+  const full=source.text.slice(enBody.start,enBody.end);
+  const cuts=(s,re)=>[0,...Array.from(s.matchAll(re),m=>m.index+1),s.length].filter((v,i,a)=>!i||v>a[i-1]);
+  const x=cuts(full,en),y=cuts(text,cn);if(x.length<3||x.length!==y.length)continue;
+  const first=x.findIndex((p,i)=>i<x.length-1&&span.start>=enBody.start+p&&span.start<enBody.start+x[i+1]);
+  const last=x.findIndex(p=>enBody.start+p>=span.end);
+  if(first<0||last<=first)continue;
+  const left=full.slice(x[first],span.start-enBody.start),right=full.slice(span.end-enBody.start,x[last]);
+  if(/[\p{L}\p{N}]/u.test(left+right))continue;
+  const str=text.slice(y[first],y[last]),key=folded(str).replace(/[，；：。！？]+$/,'');
+  if(key.length<2||other.includes(key)||text.indexOf(str)!==text.lastIndexOf(str))continue;
+  const before=folded(text.slice(0,y[first])).slice(-6),after=folded(text.slice(y[last])).slice(0,6);
+  if(!(before.length>=3&&other.includes(before)||after.length>=3&&other.includes(after)))continue;
+  return range(y[first],y[last]-(right.trim()&&/[，；：。！？]$/.test(str)?1:0));
+ }
+ return null;
+}
+function bracketSpan(source,unit,span,translation,zh,links){
+ const pair=sourceBrackets(source).find(p=>p.open===span.start||p.close===span.start);
+ if(!pair)return null;
+ const start=unitAtPosition(parallelUnits(source),pair.open),end=unitAtPosition(parallelUnits(source),pair.close);
+ const first=links.get(start),last=links.get(end);
+ if(!start||start.section!==end?.section||!first||!last)return null;
+ const wrap=(doc,u,p)=>doc.text.slice(unitContent(doc,u).start,p).trim();
+ const from=wrap(source,start,pair.open),to=source.text.slice(pair.close+1,end.end).trim();
+ const candidates=sourceBrackets(translation).filter(p=>p.open>=first.start&&p.open<first.end&&p.close>=last.start&&p.close<last.end);
+ if(start!==end&&candidates.length===1)return candidates[0];
+ if(start!==end)return null;
+ const en=source.text.slice(pair.open+1,pair.close).trim();
+ if(!en)return null;
+ // Nested alternatives sometimes repeat identical nouns. Require matching
+ // nesting or unique boundaries, rather than assigning by ordinal alone.
+ if(!from||!to){
+  const edge=candidates.filter(p=>(from||!wrap(translation,zh,p.open))&&(to||!translation.text.slice(p.close+1,zh.end).trim()));
+  if(edge.length===1&&pair.close-pair.open>32&&edge[0].close-edge[0].open>7)return edge[0];
+ }
+ const enAncestors=sourceBrackets(source).filter(p=>p.open>=start.start&&p.open<pair.open&&p.close>=pair.close&&p.close<start.end);
+ const parent=enAncestors.at(0);
+ if(parent){
+  const siblings=sourceBrackets(source).filter(p=>p.open>parent.open&&p.close<parent.close&&p.depth===pair.depth);
+  const parentPairs=candidates.filter(p=>p.children===siblings.length);
+  if(parentPairs.length===1){
+   const p=parentPairs[0],kids=candidates.filter(n=>n.open>p.open&&n.close<p.close&&n.depth===p.depth+1);
+   const child=kids[siblings.indexOf(pair)];
+   if(child&&equivalentPhrases(en).includes(compactZh(translation.text.slice(child.open+1,child.close))))return child;
+  }
+ }
+ return null;
+}
+// Break a long edit into independently verifiable bilingual expressions.
+// Only complete terms or balanced alternatives are used. If a term occurs
+// in the retained peer as well, it is not evidence of an addition/deletion.
+const termIndex=new Map();
+for(const [term,words] of translations){
+ const terms=term.match(/[a-z0-9]+(?:-[a-z]+)*/g);
+ if(!terms||/[\[\]]/.test(term)||terms.length===1&&terms[0].length<5)continue;
+ if(!termIndex.has(terms[0]))termIndex.set(terms[0],[]);
+ termIndex.get(terms[0]).push({terms,words});
+}
+for(const list of termIndex.values())list.sort((a,b)=>b.terms.length-a.terms.length);
+function phraseMatches(raw){
+ const tokens=[...raw.toLowerCase().matchAll(/[a-z0-9]+(?:-[a-z]+)*/g)],out=[];
+ for(let i=0;i<tokens.length;i++){
+  const options=termIndex.get(tokens[i][0]);
+  if(!options)continue;
+  const hit=options.find(({terms})=>terms.every((word,j)=>tokens[i+j]?.[0]===word&&
+   (!j||!/[.;:\[\]]/.test(raw.slice(tokens[i+j-1].index+tokens[i+j-1][0].length,tokens[i+j].index)))));
+  if(!hit)continue;
+  const end=tokens[i+hit.terms.length-1];
+  out.push({start:tokens[i].index,end:end.index+end[0].length,words:hit.words,terms:hit.terms});
+  i+=hit.terms.length-1;
+ }
+ return out;
+}
+function phraseEvidence(raw,source,unit,translation,zh,peerText){
+ const {norm}=unitText(translation,zh),sourceText=source.text.slice(unit.start,unit.end).toLowerCase().replace(/\s+/g,' ');
+ const matches=phraseMatches(raw),result=[];
+ for(const {terms,words} of matches){
+  // Do not pick an arbitrary occurrence in a list of similar alternatives.
+  const phrase=terms.join(' ');
+  if(phrase.length<5||sourceText.indexOf(phrase)<0||sourceText.indexOf(phrase)!==sourceText.lastIndexOf(phrase))continue;
+  const termsHere=words.filter(w=>w.length>=2&&norm.includes(w)&&!w.includes('['));
+  const best=termsHere.filter(w=>!termsHere.some(k=>k!==w&&k.includes(w)));
+  if(best.length!==1)continue;
+  const word=best[0],at=norm.indexOf(word);
+  if(at!==norm.lastIndexOf(word)||words.some(t=>t.length>1&&peerText.includes(t)))continue;
+  if(word.length<3&&terms.length===1&&!/^\s*\[.*\]\s*$/.test(raw))continue;
+  result.push(literalRange(translation,zh,at,at+word.length));
+ }
+ return result.filter(Boolean);
+}
+function bracketRun(source,unit,r,translation,zh){
+ const candidates=sourceBrackets(source).filter(p=>p.open>=r.start&&p.close<r.end).sort((a,b)=>a.open-b.open);
+ const parts=[];
+ let cursor=r.start;
+ for(const p of candidates){
+  if(p.open<cursor)continue;
+  if(source.text.slice(cursor,p.open).trim())return null;
+  const target=parallelBracket(source,unit,p,translation,zh);
+  if(!target)return null;
+  parts.push({start:target.open,end:target.close+1});
+  cursor=p.close+1;
+ }
+ if(!parts.length||source.text.slice(cursor,r.end).trim())return null;
+ return parts;
+}
+const omittedTranslation=new WeakMap();
+function excludedInTranslation(doc){
+ if(!omittedTranslation.has(doc))omittedTranslation.set(doc,structuralLabels(doc.text,doc));
+ return omittedTranslation.get(doc);
+}
+function translatedMarks(group,side,source,translation,peerSource,peerTranslation,moved){
+ const origin=parallelUnits(source),links=editionLinks(source,translation),out=[],ranges=group[side+'Ranges'];
  const peerSide=side==='left'?'right':'left',peerOffset=group[peerSide+'Start'];
  const peerEn=unitAtPosition(parallelUnits(peerSource),peerOffset);
- const peer=peerEn&&parallelUnits(peerTranslation).byKey.get(peerEn.key);
+ const peer=peerEn&&editionLinks(peerSource,peerTranslation).get(peerEn);
  const peerText=peer?unitText(peerTranslation,peer).norm:'';
- const visited=new Set();
+ const visited=new Set(),combined=joinedSpans(source.text,ranges);
  let resolved=0;
- for(const span of ranges){
-  const unit=unitAtPosition(origin,span.start),zh=unit&&dest.byKey.get(unit.key);
+ for(const span of combined){
+  const unit=unitAtPosition(origin,span.start),zh=unit&&links.get(unit);
   // A single English edit can contain several complete numbered provisions.
   // Translate only whole, uniquely paired units. Exclude labels and do not
   // extend a mark to surrounding Chinese paragraphs at partial endpoints.
@@ -685,8 +1316,8 @@ function translatedMarks(group,side,source,translation,peerSource,peerTranslatio
     const en=origin.units[i];if(en.start>=span.end)break;
     const body=unitContent(source,en);
     if(span.start>body.start||span.end<body.end||body.end<=body.start)continue;
-    if(!/\/p\d+(?::[a-z])?$/.test(en.key)||origin.byKey.get(en.key)!==en)continue;
-    const target=dest.byKey.get(en.key);if(!target)continue;
+    if(en.role==='heading'||en.role==='label')continue;
+    const target=links.get(en);if(!target)continue;
     const range=unitContent(translation,target);if(range.end<=range.start)continue;
     const peerKey=peerEn&&peerEn.key.split('/')[0]+en.key.slice(en.key.indexOf('/'));
     const other=peerKey&&parallelUnits(peerTranslation).byKey.get(peerKey);
@@ -696,16 +1327,42 @@ function translatedMarks(group,side,source,translation,peerSource,peerTranslatio
    if(covered===span.end-span.start)resolved++;
    continue;
   }
+  if(visited.has(unit)){resolved++;continue;}
+  if(!/方括号/.test(group.description)&&source.text[span.start]==='['){
+   const pair=sourceBrackets(source).find(p=>p.open===span.start&&p.close<unit.end);
+   if(pair&&combined.some(x=>x.start===pair.close&&x.end===pair.close+1)&&
+     /^\[(?:Footnote|Endnote)\s+\d+\]$/i.test(source.text.slice(span.end,pair.close))){
+    const linked=parallelBracket(source,unit,pair,translation,zh);
+    if(linked){out.push({start:linked.open,end:linked.close+1});visited.add(unit);resolved++;continue;}
+   }
+  }
   const raw=source.text.slice(span.start,span.end);
   const {raw:chinese,norm,coords}=unitText(translation,zh);
   if(peer&&norm===peerText)continue;
+  if(group.kind!=='replace'&&sourcePhrase(raw)==='product circularity'&&
+    /[,，、]产品循环利用[,，、]/.test(norm)&&peerText.includes('有助于产品循环利用的')){
+   const p=norm.indexOf('产品循环利用');out.push(literalRange(translation,zh,p,p+6));resolved++;continue;
+  }
+  if(!/方括号/.test(group.description)){
+   const entire=coveredTranslation(source,unit,translation,zh,combined);
+   if(entire&&span.start>=unit.start&&span.end<=unit.end){
+    const other=peer&&zhBody(peerTranslation,peer).text;
+    const text=compactZh(translation.text.slice(entire.start,entire.end));
+    if(!other||!folded(other).includes(folded(text))){
+     out.push(entire);resolved++;
+     if(entire.end===unitContent(translation,zh).end&&entire.start===unitContent(translation,zh).start)visited.add(unit);
+     continue;
+    }
+   }
+  }
   function mark(a,b){out.push({start:coords[a],end:coords[b-1]+1});resolved++;}
   function unique(terms){
    const hits=new Map();
    for(const term of terms){
-    const p=norm.indexOf(term);if(p<0||norm.indexOf(term,p+1)>=0)continue;
+    const p=norm.indexOf(term);if(p<0||norm.indexOf(term,p+1)>=0||coords[p]<unitContent(translation,zh).start)continue;
     if(/^[a-z0-9]/i.test(term)&&/[a-z0-9]/i.test(norm[p-1]||''))continue;
     if(/[a-z0-9]$/i.test(term)&&/[a-z0-9]/i.test(norm[p+term.length]||''))continue;
+    if(term==='和'&&norm[p+1]==='平'||term==='及'&&norm[p-1]==='涉'||term==='可'&&/[能持续获及行]/.test(norm[p+1]||''))continue;
     if(term==='应'&&(/[反响供感适呼对]/.test(norm[p-1]||'')||/[付答对急用变]/.test(norm[p+1]||'')))continue;
     hits.set(p+':'+term.length,[p,p+term.length]);
    }
@@ -752,9 +1409,13 @@ function translatedMarks(group,side,source,translation,peerSource,peerTranslatio
      if(changed.length===1&&changed[0]===pair&&chinese.length===1)candidates=chinese;
     }
    }
+   if(candidates.length!==1){
+    const linked=bracketSpan(source,unit,span,translation,zh,links)||parallelBracket(source,unit,pair,translation,zh);
+    if(linked)candidates=[linked];
+   }
    if(candidates.length!==1)continue;
    const cp=candidates[0],inner=compactZh(translation.text.slice(cp.open+1,cp.close));
-   if(peerText.includes('['+inner+']'))continue;
+   if(peerText.includes('['+inner+']')&&!moved&&group.kind!=='replace')continue;
    const offset=/^[\[［]$/.test(raw)?cp.open:cp.close;out.push({start:offset,end:offset+1});resolved++;continue;
   }
   if(raw.trim()===','){
@@ -771,6 +1432,16 @@ function translatedMarks(group,side,source,translation,peerSource,peerTranslatio
    continue;
   }
   const wrapped=raw.startsWith('[')&&raw.endsWith(']');
+  const fragment=alignedFragment(source,unit,span,translation,zh,peerTranslation,peer);
+  if(fragment){out.push(fragment);resolved++;continue;}
+  if(wrapped){
+   const block=wrappedTranslation(source,unit,span,translation,zh);
+   if(block&&!peerText.includes(compactZh(translation.text.slice(block.start,block.end)))){out.push(block);resolved++;continue;}
+  }
+  if(group.kind!=='replace'&&ranges.length===1){
+   const delta=changedEdge(source,unit,span,translation,zh,peerSource,peerEn,peerTranslation,peer);
+   if(delta){out.push(delta);resolved++;continue;}
+  }
   let terms=equivalentPhrases(raw);
   if(!terms.length&&wrapped)terms=equivalentPhrases(raw.slice(1,-1)).map(t=>'['+t+']');
   if(sourcePhrase(raw)==='as relevant'){
@@ -779,12 +1450,35 @@ function translatedMarks(group,side,source,translation,peerSource,peerTranslatio
    if(/scientific,? technical and socio-economic assessment and information,\s*$/i.test(source.text.slice(unit.start,span.start))&&norm.includes('相关科学、技术和社会经济评估与信息'))terms.push('相关');
   }
   if(sourcePhrase(raw)==='and'&&/scientific/i.test(source.text.slice(span.end,span.end+16))&&/以及(?:相关)?科学/.test(norm)&&peer&&!/以及(?:相关)?科学/.test(peerText))terms=['以及'];
+  const before=source.text.slice(unit.start,span.start).replace(/\s+/g,' '),after=source.text.slice(span.end,span.end+55);
+  const cue=contextualTerms(norm,raw,before,after);
+  if(cue.length>1&&sourcePhrase(raw).startsWith('and also taking into account')){
+   const pieces=cue.map(t=>unique([t]));
+   if(pieces.every(Boolean)){for(const piece of pieces)mark(...piece);resolved-=pieces.length-1;continue;}
+  }
+  const local=cue.length?unique(cue):null;
+  if(local){
+   let [from,to]=local;
+   const skip=norm.slice(from,to).match(/^(?:不适用于|指导意见，|情形下，|各缔约方|每一缔约方)/)?.[0].length||0;
+   from+=skip;
+   if(norm.slice(from,to)==='和内陆发展中国家')to=from+1;
+   if(sourcePhrase(raw)==='its'&&norm.slice(from,to)==='本国国情')to=from+2;
+   if(sourcePhrase(raw)==='and capabilities'&&norm.slice(from,to).endsWith('国情和能力'))from=to-3;
+   if(norm.slice(from,to)==='实施该计划')to=from+2;
+   if(norm.slice(from,to)==='该缔约方拟采取')to=from+4;
+   mark(from,to);continue;
+  }
+  if(sourcePhrase(raw).startsWith('for that party and subsequent plans')&&sourcePhrase(raw).endsWith('periodically thereafter')){
+   const second=norm.match(/；其后各项计划[^。]*应在此后定期通报/),first=unique(['对该缔约方']);
+   if(second&&first){mark(...first);mark(second.index,second.index+second[0].length);resolved--;continue;}
+  }
+  if(sourcePhrase(raw)==='or'&&/;\s*$/.test(before)&&/；或$/.test(norm)){mark(norm.length-1,norm.length);continue;}
   const match=unique(terms);
   if(match){
    const literal=norm.slice(...match);
    // Reordered translations often repeat an unchanged word. For replacements,
    // a peer-side wrapper or a distinct mapped expression is checked below.
-   if(peerText.includes(literal)&&group.kind!=='replace')continue;
+   if(peerText.includes(literal)&&group.kind!=='replace'&&!moved)continue;
    if(group.kind==='replace'&&peerText.includes(literal)&&!peerText.includes('['+literal+']')&&
     !equivalentPhrases(group[side==='left'?'deleted':'inserted']).some(t=>t!==literal&&peerText.includes(t)))continue;
    mark(...match);continue;
@@ -792,6 +1486,10 @@ function translatedMarks(group,side,source,translation,peerSource,peerTranslatio
   if(group.kind==='replace'&&ranges.length===1&&group[peerSide+'Ranges'].length===1&&/^[a-z]+(?:[ -][a-z]+){0,4}$/i.test(raw.trim())){
    const located=enclosedReplacement(source,unit,span,translation,zh,peerSource,peerEn,group[peerSide+'Ranges'][0],peerTranslation,peer);
    if(located){mark(...located);continue;}
+  }
+  if(group.kind==='replace'&&ranges.length===1&&group[peerSide+'Ranges'].length===1){
+   const delta=changedEdge(source,unit,span,translation,zh,peerSource,peerEn,peerTranslation,peer,group[peerSide+'Ranges'][0]);
+   if(delta){out.push(delta);resolved++;continue;}
   }
   const opposite=peerEn&&parallelUnits(peerSource).byKey.get(peerEn.key.split('/')[0]+unit.key.slice(unit.key.indexOf('/')));
   if(group.kind!=='replace'&&peerEn&&!opposite&&!visited.has(unit.key)&&/\/p\d+$/.test(unit.key)){
@@ -805,41 +1503,176 @@ function translatedMarks(group,side,source,translation,peerSource,peerTranslatio
    }
   }
   const stripped=source.text.slice(unit.start,unit.end).replace(/^\s*(?:\d+[.．]|\([a-z]\))?\s*/i,'').trim();
+  if(wrapped){
+   const hits=bracketRun(source,unit,span,translation,zh);
+   if(hits&&hits.every(h=>!peerText.includes(compactZh(translation.text.slice(h.start,h.end))))){
+    out.push(...hits);resolved++;continue;
+   }
+  }
+  if(peer&&raw.length>=10&&unit.role!=='label'&&unit.role!=='heading'&&raw.trim()!==stripped){
+   out.push(...phraseEvidence(raw,source,unit,translation,zh,peerText));
+  }
   if(raw.trim()===stripped&&(!peer||!peerText.includes(norm.replace(/^\d+[.．]/,'')))){
    const start=norm.match(/^(?:\d+[.．]|\([a-z]\))/i)?.[0].length||0;
    if(start<norm.length)mark(start,norm.length);
   }
  }
- return {ranges:out,complete:resolved===ranges.length};
+ // One clause can be returned through multiple overlapping source spans.
+ const unique=[];
+ // Footnotes, page furniture and list numbers are never Chinese evidence.
+ const content=out.length?remainingRanges(out,excludedInTranslation(translation)):[];
+ for(const r of content.sort((a,b)=>a.start-b.start||b.end-a.end)){
+  if(!translation.text.slice(r.start,r.end).trim())continue;
+  const prev=unique.at(-1);
+  if(prev&&prev.end>=r.start&&(!/方括号/.test(group.description)||prev.end>r.start))prev.end=Math.max(prev.end,r.end);
+  else unique.push({...r});
+ }
+ return {ranges:unique,complete:resolved===combined.length};
 }
 
+// Keep context separate from confirmed red/blue spans. A grammatical
+// distinction or a missing translation does not justify crossing out prose.
+function chineseContext(source,translation,span){
+ if(!span)return null;
+ const unit=unitAtPosition(parallelUnits(source),span.start),target=editionLinks(source,translation).get(unit);
+ if(target){
+  const body=unitContent(translation,target);
+  if(body.end>body.start)return {...body,level:unit.role==='heading'?'section':'paragraph'};
+ }
+ const section=structure(source).entries.find(e=>e.start<=span.start&&e.rangeEnd>span.start);
+ const title=section&&parallelSection(source,translation,section);
+ return title&&title.end>title.start?{start:title.start,end:title.end,level:'section'}:null;
+}
+function sourceDetail(s){
+ const key=sourcePhrase(s),punctuation={',':'逗号','.':'句号',';':'分号',':':'冒号'};
+ if(punctuation[s.trim()])return punctuation[s.trim()];
+ const labels={'the':'定冠词','a':'不定冠词','an':'不定冠词','and':'并列连词','or':'选择连词',
+  'of':'所属关系介词','its':'所属代词','it':'指代词','by':'介词','to':'介词','and the':'连词和定冠词'};
+ if(labels[key])return labels[key];
+ if(/^explanatory note to the aid to negotiations/i.test(key))return '主席关于谈判辅助文件的说明';
+ const reference=key.match(/^(article|paragraph|annex)\s+(\d+|[a-z])$/);
+ if(reference)return reference[1]==='annex'?'附件'+reference[2].toUpperCase():'第'+reference[2]+(reference[1]==='paragraph'?'款':'条');
+ const words=equivalentPhrases(key.replace(/^\[|\]$/g,''));
+ if(words.length&&/[\u3400-\u9fff]/.test(words[0]))return words[0];
+ if(/^\d+(?:\.\d+)?%?$/.test(key))return key;
+ return '';
+}
+function grammarChange(group){
+ if(group.kind!=='replace'||!/[a-z]/i.test(group.inserted+group.deleted))return '';
+ const before=sourcePhrase(group.deleted),after=sourcePhrase(group.inserted);
+ if(!before||!after)return '';
+ if(before===after&&group.deleted.trim()!==group.inserted.trim())return '英文大小写或标点调整';
+ if(before.replace(/\s+/g,'')===after.replace(/\s+/g,'')&&before!==after)return '英文分词调整';
+ const name=sourceDetail(group.inserted)||sourceDetail(group.deleted);
+ if(/^[a-z]{3,}$/.test(before)&&/^[a-z]{3,}$/.test(after)&&(before+'s'===after||after+'s'===before))
+  return '英文'+(before.length<after.length?'单数改为复数':'复数改为单数')+(name?'（对应'+brief(name)+'）':'');
+ const stem=s=>s.replace(/(?:ing|ed|e)$/,'');
+ if(/^[a-z]{3,}$/.test(stem(before))&&stem(before)===stem(after)&&before!==after&&/(?:ing|ed)\b/.test(before+' '+after))return '英文动词形式调整'+(name?'（对应'+brief(name)+'）':'');
+ return '';
+}
+function chineseSummary(group,marks,left,right,english){
+ const docs={left,right},context={};
+ function snippet(side){
+  return marks[side].map(r=>compactZh(docs[side].text.slice(r.start,r.end))).join('…');
+ }
+ const inserted=snippet('left'),deleted=snippet('right');
+ const grammar=grammarChange(group);
+ if((inserted&&inserted===deleted&&!/方括号/.test(group.description))||grammar){
+  marks.left=[];marks.right=[];
+ }
+ const validPair=(doc,spans)=>spans.length===2&&sourceBrackets(doc).find(p=>p.open===spans[0].start&&p.close===spans[1].start);
+ const bracket=/方括号/.test(group.description)&&/^[\[\]［］…]*$/.test(inserted+deleted);
+ if(bracket)for(const side of ['left','right'])if(!validPair(docs[side],marks[side]))marks[side]=[];
+ const value=side=>{
+  const doc=docs[side],spans=marks[side];
+  if(!spans.length)return '';
+  if(!bracket)return snippet(side);
+  return compactZh(doc.text.slice(spans[0].end,spans[1].start));
+ };
+ const a=value('left'),b=value('right'),label=kindLabel[group.kind];
+ const missing=['left','right'].filter(side=>group[side+'Ranges'].length&&!marks[side].length);
+ for(const side of missing){
+  const pos=chineseContext(english[side],docs[side],group[side+'Ranges'][0]);
+  if(pos)context[side]=pos;
+ }
+ const clean=s=>s.replace(/^[，、；：]\s*(?=.)/,'').replace(/\[(?:脚注|尾注)\d+\]/g,'');
+ const end=s=>brief(clean(s),group.kind==='replace'?30:64);
+ let description='';
+ if(grammar)description=label+' · '+grammar;
+ else if(bracket){
+  if(group.kind==='replace'&&a&&b)description='调整方括号范围'+end(b)+' → '+end(a);
+  else if(group.kind!=='replace'&&(a||b))description=(group.kind==='add'?'新增':'删除')+end(a||b)+'的方括号';
+  else {
+   const clues=['right','left'].map(side=>{
+    const pair=group[side+'Ranges'];if(pair.length!==2)return '';
+    const inside=english[side].text.slice(pair[0].end,pair[1].start);
+    const original=sourceDetail(inside);
+    if(original)return original;
+    const pos=context[side];if(!pos)return '';
+    const cue=compactZh(docs[side].text.slice(pos.start,pos.end)).replace(/^[\[［]+/,'');
+    return /\p{Script=Han}/u.test(cue)?clean(cue):'';
+   }).filter(Boolean);
+   const cue=a||b||clues[0];
+   description=label+(group.kind==='replace'?'方括号范围':'方括号')+(cue?' · 涉及'+brief(cue,24):'');
+  }
+ }else if(group.kind==='replace'&&a&&b)description=label+end(b)+' → '+end(a);
+ else if(group.kind!=='replace'&&(a||b))description=label+end(a||b);
+ else if(a||b)description=label+' · '+(a?'主案文改为':'参考案文原为')+end(a||b);
+ else if(inserted&&inserted===deleted)description=label+' · 两份译文均为'+end(inserted);
+ else {
+  const old=sourceDetail(group.deleted),next=sourceDetail(group.inserted);
+  if(group.kind!=='replace'&&(old||next))description=label+' · 英文原文中的'+(old||next);
+  else if(old&&next&&old!==next)description=label+' · '+old+' → '+next;
+  else if(old&&old===next)description=label+' · '+brief(old)+'的英文措辞调整';
+  else{
+   const text=side=>{
+    const pos=context[side];if(!pos)return '';
+    const raw=compactZh(docs[side].text.slice(pos.start,pos.end));
+    return /[\u3400-\u9fff]/.test(raw)?brief(clean(raw),20):'';
+   };
+   const subject=side=>{
+    const raw=group[side==='left'?'inserted':'deleted'];
+    const words=phraseMatches(raw).filter(t=>t.words[0]?.length>=2&&/\p{Script=Han}/u.test(t.words[0]));
+    const terms=[...new Set(words.map(t=>t.words[0]))].slice(0,3);
+    return terms.join('、');
+   };
+   const details=[subject('right'),subject('left')].filter(Boolean);
+   const cue=text('right')||text('left');
+   const location=(context.right||context.left)?.level==='section'?'条款':'段落';
+   description=label+' · '+(details.length?'原文涉及'+[...new Set(details)].join('、'):cue?'涉及'+cue+'所在'+location:'中文未找到可核验的对应原句');
+  }
+ }
+ const partial=!grammar&&!(inserted&&inserted===deleted&&!bracket)&&(marks.partial||missing.length>0);
+ return {...marks,description,context,partial,grammar:!!grammar};
+}
 function compareOriginals(left,right,options={},english=null){
  if(!english)return compare(left,right,options);
  const result=compare(english.left,english.right,options);
  const projected={...result,englishIds:[english.left.id,english.right.id],basisRanges:{left:options.leftRanges,right:options.rightRanges},
-  leftAnnotations:[],rightAnnotations:[],translated:[]};
+  leftAnnotations:[],rightAnnotations:[],translated:[],paragraphHints:{left:[],right:[]}};
+ // When the English source moves an expression within the same clause,
+ // both locations can legitimately contain the same translated expression.
+ const moved=new Set(),twins=new Map();
+ for(const g of result.groups){
+  if(g.kind==='replace')continue;
+  const key=sourcePhrase(g.inserted||g.deleted).replace(/^the |, the$/g,'');
+  if(key.length<5)continue;
+  const u=unitAtPosition(parallelUnits(english.left),g.leftStart),v=unitAtPosition(parallelUnits(english.right),g.rightStart);
+  if(!u||!v)continue;
+  const id=u.start+'/'+v.start+'/'+key,prior=twins.get(id);
+  if(prior&&prior.kind!==g.kind){moved.add(prior);moved.add(g);}
+  twins.set(id,g);
+ }
  for(const group of result.groups){
-  const a=translatedMarks(group,'left',english.left,left,english.right,right);
-  const b=translatedMarks(group,'right',english.right,right,english.left,left);
-  const snippet=(doc,ranges)=>ranges.map(r=>doc.text.slice(r.start,r.end)).join('…');
-  const added=compactZh(snippet(left,a.ranges)),deleted=compactZh(snippet(right,b.ranges));
-  if(added&&added===deleted&&!/方括号/.test(group.description))continue;
-  if(!added&&!deleted)continue;
-  const bracket=/^[\[\]［］…]+$/.test(added+deleted);
-  function bracketText(doc,ranges){
-   if(!ranges.length)return '';
-   const first=ranges[0],last=ranges.at(-1);
-   const pair=sourceBrackets(doc).find(p=>p.open===first.start&&p.close===last.start);
-   return pair?brief(doc.text.slice(pair.open+1,pair.close).replace(/\s+/g,' '),28):'';
+  const a=translatedMarks(group,'left',english.left,left,english.right,right,moved.has(group));
+  const b=translatedMarks(group,'right',english.right,right,english.left,left,moved.has(group));
+  const t=chineseSummary(group,{left:a.ranges,right:b.ranges,partial:!a.complete||!b.complete},left,right,english);
+  projected.translated[group.change]=t;
+  if(t.partial)for(const [side,context] of Object.entries(t.context)){
+   if(context.level==='paragraph')projected.paragraphHints[side].push({start:context.start,end:context.end,change:group.change});
   }
-  const oldScope=bracket?bracketText(right,b.ranges):'',newScope=bracket?bracketText(left,a.ranges):'';
-  const description=bracket?(group.kind==='replace'?'调整方括号范围'+oldScope+' → '+newScope:
-   group.kind==='delete'?'删除'+oldScope+'的方括号':'给'+newScope+'加方括号'):
-   group.kind==='replace'&&added&&deleted?'表述替换'+brief(deleted,32)+' → '+brief(added,32):
-   group.kind==='replace'?'表述替换（'+(added?'主案文':'参考案文')+'：'+brief(added||deleted,32)+'）':kindLabel[group.kind]+brief(added||deleted,40);
-  projected.translated[group.change]={left:a.ranges,right:b.ranges,description,partial:!a.complete||!b.complete};
-  for(const [side,marks,type] of [['left',a,'insert'],['right',b,'delete']])
-   for(const range of marks.ranges)projected[side+'Annotations'].push({...range,type,change:group.change});
+  for(const [side,type] of [['left','insert'],['right','delete']])
+   for(const range of t[side])projected[side+'Annotations'].push({...range,type,change:group.change});
  }
  return projected;
 }

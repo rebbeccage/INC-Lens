@@ -2,7 +2,11 @@
 'use strict';
 // All projections derive from immutable originals and a complete final-text model.
 function diff(oldText,newText,limit=1800000){
- const tokenize=text=>text.match(/[A-Za-z]+|[0-9]+|[\s\S]/gu)||[],a=tokenize(oldText),b=tokenize(newText),out=[];let degraded=false;
+ const tokenize=text=>text.match(/[A-Za-z]+|[0-9]+|[\s\S]/gu)||[];
+ return diffTokens(tokenize(oldText),tokenize(newText),limit);
+}
+function diffTokens(a,b,limit=1800000){
+ const out=[];let degraded=false;
  const push=(type,text)=>{if(!text)return;if(out.at(-1)?.type===type)out.at(-1).text+=text;else out.push({type,text});};
  const tokens=new Map();let nextId=1;const ids=list=>Uint32Array.from(list,t=>{if(!tokens.has(t))tokens.set(t,nextId++);return tokens.get(t);}),ai=ids(a),bi=ids(b);
  function windows(values,start,end,width){
@@ -76,5 +80,5 @@ class Store{
  snapshot(){return JSON.stringify({docs:this.docs,drafts:this.drafts,left:this.left,right:this.right,view:this.view,scope:this.scope,showEdits:this.showEdits});}
 }
 class CopyGuard{constructor(){this.sequence=0;this.timer=null;}invalidate(){this.sequence++;clearTimeout(this.timer);}async run(write,text,isCurrent,onSuccess,onReset,onFailure){const ticket=++this.sequence;clearTimeout(this.timer);onReset();try{await write(text);if(ticket!==this.sequence||!isCurrent())return;onSuccess();this.timer=setTimeout(()=>{if(ticket===this.sequence)onReset();},2500);}catch{if(ticket===this.sequence&&isCurrent())onFailure();}}}
-const api={diff,finalText,Store,CopyGuard,undoCorrections,uncorrected,migrateDraft};if(typeof module!=='undefined')module.exports=api;root.Workbench=api;
+const api={diff,diffTokens,finalText,Store,CopyGuard,undoCorrections,uncorrected,migrateDraft};if(typeof module!=='undefined')module.exports=api;root.Workbench=api;
 })(typeof window==='undefined'?globalThis:window);
